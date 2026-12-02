@@ -82,6 +82,11 @@ the new commands with update advice.
     the request. `gh_mutate_graph` groups behave the same.
   - Group `color` takes `[r, g, b]` or `[r, g, b, a]`. A fourth value was
     dropped and alpha forced to 255. Each created group reports its `color`.
+- The Windows tray app no longer locks the open `.3dm` (#81). `mcpstart`
+  started `RhinoMCPTray.exe` in a way that handed it a copy of every
+  inheritable handle Rhino held, and the tray outlives the Rhino that started
+  it, so saves failed and the document went read-only. It now starts without
+  inheriting handles.
 - `gh_get_canvas_state` and the other Grasshopper readers no longer freeze
   Rhino on a parameter whose data type is abstract, such as the generic input
   on the placeholder Grasshopper puts in for a missing plugin's component.
