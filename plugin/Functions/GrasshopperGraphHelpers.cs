@@ -184,10 +184,14 @@ public partial class RhinoMCPFunctions
         }
         if (obj is GH_Panel panel)
         {
+            var panelSize = PanelSize(panel);
             return new JObject
             {
                 ["type"] = "panel",
-                ["content"] = panel.UserText
+                ["content"] = panel.UserText,
+                ["size"] = new JArray { panelSize.Width, panelSize.Height },
+                ["draw_paths"] = panel.Properties.DrawPaths,
+                ["draw_indices"] = panel.Properties.DrawIndices
             };
         }
         if (obj is GH_ValueList valueList)
@@ -233,6 +237,7 @@ public partial class RhinoMCPFunctions
         else if (type == "panel" && obj is GH_Panel panel)
         {
             panel.SetUserText(snapshot["content"]?.ToString() ?? "");
+            ApplyPanelOptions(panel, snapshot);
             panel.ExpireSolution(true);
         }
         else if (type == "value_list" && obj is GH_ValueList valueList)

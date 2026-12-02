@@ -2231,6 +2231,15 @@ class TestGrasshopperTools:
             enabled=False,
             preview=False,
         )
+        gh_add_component(
+            ctx=None,
+            component_name="Panel",
+            size=[300, 60],
+            draw_paths=False,
+            draw_indices=True,
+        )
+        gh_update_component(ctx=None, nickname="Notes", size=[200, 40])
+        gh_update_component(ctx=None, nickname="Notes", draw_paths=False, draw_indices=False)
         gh_layout_components(
             ctx=None,
             component_ids=["abc", "def"],
@@ -2280,6 +2289,21 @@ class TestGrasshopperTools:
             },
         )
         assert calls[4][0] == (
+            "gh_add_component",
+            {
+                "component_name": "Panel",
+                "size": [300, 60],
+                "draw_paths": False,
+                "draw_indices": True,
+            },
+        )
+        assert calls[5][0] == ("gh_update_component", {"nickname": "Notes", "size": [200, 40]})
+        # False is a value to send, not "not given".
+        assert calls[6][0] == (
+            "gh_update_component",
+            {"nickname": "Notes", "draw_paths": False, "draw_indices": False},
+        )
+        assert calls[7][0] == (
             "gh_layout_components",
             {
                 "include_groups": False,
@@ -2290,9 +2314,9 @@ class TestGrasshopperTools:
                 "start_position": [20, 30],
             },
         )
-        assert calls[5][0] == ("gh_delete_component", {"nickname": "Radius2"})
-        assert calls[6][0] == ("gh_clear_canvas", {"include_groups": False, "recompute": True})
-        assert calls[7][0] == (
+        assert calls[8][0] == ("gh_delete_component", {"nickname": "Radius2"})
+        assert calls[9][0] == ("gh_clear_canvas", {"include_groups": False, "recompute": True})
+        assert calls[10][0] == (
             "gh_clear_graph",
             {"graph_id": "TestGraph", "include_groups": False, "recompute": True},
         )

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "gh_update_component.json",
   "title": "gh_update_component",
-  "description": "Update a Grasshopper object's nickname, position, enabled state, or preview state.",
+  "description": "Update a Grasshopper object's nickname, position, enabled state, or preview state, or a Panel's size and display options.",
   "type": "object",
   "properties": {
     "instance_id": {
@@ -18,7 +18,16 @@
       "maxItems": 2
     },
     "enabled": { "type": "boolean" },
-    "preview": { "type": "boolean" }
+    "preview": { "type": "boolean" },
+    "size": {
+      "type": "array",
+      "items": { "type": "number", "exclusiveMinimum": 0 },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Panel size [width, height] in canvas units. The Panel stays where it is. Refused on anything that is not a Panel."
+    },
+    "draw_paths": { "type": "boolean", "description": "Panel only: show the data tree path above each branch." },
+    "draw_indices": { "type": "boolean", "description": "Panel only: show the item index beside each line." }
   },
   "allOf": [
     {
@@ -32,7 +41,10 @@
         { "required": ["new_nickname"] },
         { "required": ["position"] },
         { "required": ["enabled"] },
-        { "required": ["preview"] }
+        { "required": ["preview"] },
+        { "required": ["size"] },
+        { "required": ["draw_paths"] },
+        { "required": ["draw_indices"] }
       ]
     }
   ],

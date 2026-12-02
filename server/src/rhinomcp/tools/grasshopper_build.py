@@ -44,12 +44,17 @@ def gh_build_graph(
     Number Slider components support value/min/max/decimals. A floating
     parameter such as Integer, Number or Text takes its data in value.
 
+    A Panel entry also takes size ([width, height] in canvas units; the default
+    is 160 x 100), draw_paths and draw_indices. They are refused on any other
+    object.
+
     A group is {"name": ..., "targets": [aliases], "color": [r, g, b] or
     [r, g, b, a]}. Without targets it takes every component in the request.
     Unknown group keys are refused.
 
     Layout supports max_columns to wrap long dataflow chains into a compact
-    readable canvas.
+    readable canvas. Its spacing is a grid pitch: an object too large for its
+    cell pushes the ones after it along, so laid-out objects do not overlap.
 
     Minimal shape:
     components=[

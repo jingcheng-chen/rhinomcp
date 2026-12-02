@@ -195,6 +195,7 @@ public partial class RhinoMCPFunctions
                     {
                         var obj = ResolveGraphObject(doc, aliases, OptionalString(operation, "target"), "update target");
                         Snapshot(obj);
+                        ApplyPanelOptions(obj, operation);
 
                         string newNickname = OptionalString(operation, "new_nickname") ?? OptionalString(operation, "nickname");
                         if (!string.IsNullOrWhiteSpace(newNickname))

@@ -56,6 +56,15 @@
           },
           "content": { "type": "string", "description": "Panel text content." },
           "text": { "type": "string", "description": "Alias for Panel text content." },
+          "size": {
+            "type": "array",
+            "items": { "type": "number", "exclusiveMinimum": 0 },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Panel size [width, height] in canvas units. The Panel stays where it is. Refused on anything that is not a Panel."
+          },
+          "draw_paths": { "type": "boolean", "description": "Panel only: show the data tree path above each branch." },
+          "draw_indices": { "type": "boolean", "description": "Panel only: show the item index beside each line." },
           "preview": { "type": "boolean", "description": "Whether this object should show Grasshopper preview." },
           "enabled": { "type": "boolean", "description": "Whether this object should be enabled for solving." }
         },

@@ -542,7 +542,7 @@ state for controls where possible:
 
 - Number sliders: value, min, max, decimals.
 - Boolean toggles: value.
-- Panels: content.
+- Panels: content, size (`[width, height]`), `draw_paths`, `draw_indices`.
 - Value lists: selected item state.
 - Graph metadata: `alias`, `graph_id`, `role`.
 

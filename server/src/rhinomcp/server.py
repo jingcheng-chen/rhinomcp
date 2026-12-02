@@ -15,7 +15,7 @@ import uuid
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from contextlib import asynccontextmanager
-from typing import AsyncIterator, Dict, Any
+from typing import AsyncIterator, Dict, Any, List
 
 from rhinomcp.static.rhinoscriptsyntax import rhinoscriptsyntax_json
 from rhinomcp.guidance import SERVER_INSTRUCTIONS
@@ -163,7 +163,8 @@ CAPABILITIES_COMMAND = "describe_capabilities"
 #
 # When you add a parameter to an existing command, register it here with the
 # plugin version that introduces it and the value that means "not used". A
-# dotted name ("filters.ids") reaches a key inside an object parameter.
+# dotted name ("filters.ids") reaches a key inside an object parameter, and
+# through a list to the same key on each of its entries ("components.size").
 PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
     "sweep1": {"cap_planar_ends": ("0.4.0", False)},
     "select_objects": {
@@ -188,6 +189,28 @@ PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
         "frame_object_ids": ("0.5.0", None),
         "frame_bbox": ("0.5.0", None),
         "format": ("0.5.0", "png"),
+    },
+    # Panel display options. In the two graph commands they sit on the entries
+    # of a list, which a dotted name walks into.
+    "gh_add_component": {
+        "size": ("0.5.2", None),
+        "draw_paths": ("0.5.2", None),
+        "draw_indices": ("0.5.2", None),
+    },
+    "gh_update_component": {
+        "size": ("0.5.2", None),
+        "draw_paths": ("0.5.2", None),
+        "draw_indices": ("0.5.2", None),
+    },
+    "gh_build_graph": {
+        "components.size": ("0.5.2", None),
+        "components.draw_paths": ("0.5.2", None),
+        "components.draw_indices": ("0.5.2", None),
+    },
+    "gh_mutate_graph": {
+        "operations.size": ("0.5.2", None),
+        "operations.draw_paths": ("0.5.2", None),
+        "operations.draw_indices": ("0.5.2", None),
     },
 }
 # Commands added after describe_capabilities (0.3.2) existed, so a plugin too
@@ -329,13 +352,26 @@ ERROR_CODES = (
 
 
 def _param_value(params: Dict[str, Any], name: str):
-    """The value at a PARAMS_SINCE name; a dotted name walks into objects."""
-    value: Any = params
-    for part in name.split("."):
-        if not isinstance(value, dict):
-            return None
-        value = value.get(part)
-    return value
+    """The value at a PARAMS_SINCE name; a dotted name walks into objects.
+
+    Through a list it looks at every entry and returns the first value that is
+    set, so one entry using the parameter is enough to count as used.
+    """
+    return _walk_param(params, name.split("."))
+
+
+def _walk_param(value: Any, parts: List[str]):
+    if not parts:
+        return value
+    if isinstance(value, list):
+        for entry in value:
+            found = _walk_param(entry, parts)
+            if found is not None:
+                return found
+        return None
+    if not isinstance(value, dict):
+        return None
+    return _walk_param(value.get(parts[0]), parts[1:])
 
 
 class RhinoError(Exception):

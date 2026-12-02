@@ -908,6 +908,110 @@ public partial class RhinoMCPFunctions
                 }
             });
 
+            Record("gh_panel_display_options", () =>
+            {
+                static void Expect(bool condition, string what)
+                {
+                    if (!condition) throw new InvalidOperationException(what);
+                }
+                static bool SizeIs(JToken size, double width, double height) =>
+                    size is JArray a && a.Count == 2
+                    && Math.Abs(a[0].ToObject<double>() - width) < 0.5
+                    && Math.Abs(a[1].ToObject<double>() - height) < 0.5;
+                static bool Refused(Action action)
+                {
+                    try { action(); return false; }
+                    catch (ArgumentException) { return true; }
+                }
+
+                var added = GhAddComponent(new JObject
+                {
+                    ["component_name"] = "Panel",
+                    ["nickname"] = "MCPPanelOptions",
+                    ["position"] = new JArray { 620, 420 },
+                    ["size"] = new JArray { 300, 60 },
+                    ["draw_paths"] = false,
+                    ["draw_indices"] = false
+                });
+                AddCreatedId(added);
+                string id = added["instance_id"]!.ToString();
+                Expect(SizeIs(added["size"], 300, 60), "gh_add_component did not report the Panel size it was given.");
+
+                var info = GhGetComponentInfo(new JObject { ["instance_id"] = id });
+                Expect(SizeIs(info["size"], 300, 60), "A Panel created with size [300, 60] reports " + info["size"]);
+                Expect(info["draw_paths"]?.ToObject<bool>() == false, "draw_paths set on creation was not applied.");
+                Expect(info["draw_indices"]?.ToObject<bool>() == false, "draw_indices set on creation was not applied.");
+
+                var resized = GhUpdateComponent(new JObject { ["instance_id"] = id, ["size"] = new JArray { 220, 80 } });
+                info = GhGetComponentInfo(new JObject { ["instance_id"] = id });
+                Expect(SizeIs(resized["size"], 220, 80) && SizeIs(info["size"], 220, 80), "Resizing a Panel did not take: " + info["size"]);
+                Expect(
+                    Math.Abs(info["position"]![0]!.ToObject<double>() - 620) < 0.5
+                    && Math.Abs(info["position"]![1]!.ToObject<double>() - 420) < 0.5,
+                    "Resizing a Panel moved it to " + info["position"]);
+                Expect(info["draw_paths"]?.ToObject<bool>() == false, "Resizing a Panel changed draw_paths.");
+
+                GhUpdateComponent(new JObject { ["instance_id"] = id, ["draw_paths"] = true });
+                info = GhGetComponentInfo(new JObject { ["instance_id"] = id });
+                Expect(info["draw_paths"]?.ToObject<bool>() == true, "draw_paths alone was not a valid update.");
+                Expect(SizeIs(info["size"], 220, 80), "Setting draw_paths changed the Panel size.");
+
+                Expect(
+                    Refused(() => GhUpdateComponent(new JObject { ["instance_id"] = id, ["size"] = new JArray { 0, 60 } })),
+                    "A Panel size with a zero was accepted.");
+                Expect(
+                    Refused(() => GhUpdateComponent(new JObject { ["instance_id"] = sliderAId, ["size"] = new JArray { 300, 60 } })),
+                    "size was accepted on a Number Slider.");
+                Expect(
+                    Refused(() => GhAddComponent(new JObject { ["component_name"] = "Number Slider", ["draw_indices"] = true })),
+                    "draw_indices was accepted when creating a Number Slider.");
+            });
+
+            Record("gh_layout_no_overlap", () =>
+            {
+                // Default Panels are 100 tall, more than the default row pitch of 90.
+                var ids = new JArray();
+                for (int i = 0; i < 3; i++)
+                {
+                    var panel = GhAddComponent(new JObject
+                    {
+                        ["component_name"] = "Panel",
+                        ["nickname"] = "MCPLayoutPanel" + i,
+                        ["position"] = new JArray { 900 + 10 * i, 600 + 10 * i }
+                    });
+                    AddCreatedId(panel);
+                    ids.Add(panel["instance_id"]!.ToString());
+                }
+
+                GhLayoutComponents(new JObject
+                {
+                    ["component_ids"] = ids,
+                    ["start_position"] = new JArray { 900, 600 }
+                });
+
+                var ghDoc = GetActiveGrasshopperDocument();
+                var bounds = ids
+                    .Select(id => ghDoc.FindObject(new Guid(id.ToString()), true))
+                    .Select(obj =>
+                    {
+                        obj.Attributes.ExpireLayout();
+                        obj.Attributes.PerformLayout();
+                        return obj.Attributes.Bounds;
+                    })
+                    .ToList();
+                for (int a = 0; a < bounds.Count; a++)
+                {
+                    for (int b = a + 1; b < bounds.Count; b++)
+                    {
+                        if (bounds[a].IntersectsWith(bounds[b]))
+                        {
+                            throw new InvalidOperationException(
+                                $"Laid-out Panels {a} and {b} overlap: {bounds[a]} and {bounds[b]}.");
+                        }
+                    }
+                }
+            });
+
             if (visualMode)
             {
                 RecordPass("gh_clear_canvas", "Skipped in visual mode so the Grasshopper test graph remains inspectable.");
