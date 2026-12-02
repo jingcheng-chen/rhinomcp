@@ -491,6 +491,7 @@ commands and 25 Grasshopper commands.
 | Layers                        | `create_layer`, `delete_layer`, `get_or_set_current_layer`                                                                                            |
 | Scripting and commands        | `run_command`, `get_commands`, `describe_capabilities`, `execute_rhinoscript_python_code`, `execute_rhinocommon_csharp_code`                          |
 | Undo                          | `undo`, `redo`, `begin_undo_group`, `end_undo_group`                                                                                                  |
+| Recovery after a timeout      | `get_last_change_result`                                                                                                                              |
 | Booleans                      | `boolean_union`, `boolean_difference`, `boolean_intersection`                                                                                         |
 | Curves and generated geometry | `loft`, `extrude_curve`, `sweep1`, `offset_curve`, `pipe`, `project_curve`, `intersect_curves`, `split_curve`                                         |
 

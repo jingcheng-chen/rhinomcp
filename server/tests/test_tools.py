@@ -2456,3 +2456,19 @@ class TestPackageApi:
         # The discovery loop skips names starting with "_"; verify nothing internal leaked.
         leaked = [n for n in dir(rhinomcp) if n in {"_TOOLS_DIR", "_info", "_mod", "_attr", "_value"}]
         assert not leaked, f"loop locals leaked into package namespace: {leaked}"
+
+
+class TestGetLastChangeResult:
+    """get_last_change_result passes the plugin's answer through."""
+
+    @patch("rhinomcp.tools.get_last_change_result.get_rhino_connection")
+    def test_it_sends_no_parameters_and_returns_the_answer(self, mock_get_conn):
+        from rhinomcp.tools.get_last_change_result import get_last_change_result
+
+        answer = {"found": False, "message": "No change result is kept."}
+        mock_conn = MagicMock()
+        mock_conn.send_command.return_value = answer
+        mock_get_conn.return_value = mock_conn
+
+        assert get_last_change_result(ctx=None) == answer
+        mock_conn.send_command.assert_called_once_with("get_last_change_result")

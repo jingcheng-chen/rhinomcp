@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "get_last_change_result.json",
+  "title": "GetLastChangeResult Command",
+  "description": "Return the result of the most recent change this session made, whether or not the client received it. Takes no parameters; the session is the envelope's session token.",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false,
+  "examples": [
+    {}
+  ]
+}

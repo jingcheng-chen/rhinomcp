@@ -138,6 +138,7 @@ namespace RhinoMCPPlugin
             {
                 running = false;
             }
+            handler?.ForgetLastChangeResults();
 
             // Drop open connections so their handler threads exit now and the
             // MCP clients see the disconnect instead of a hang.
@@ -652,6 +653,9 @@ namespace RhinoMCPPlugin
                 RhinoApp.WriteLine($"Executing command: {cmdType}");
 
                 JObject result = ExecuteCommandInternal(cmdType, parameters, includeDelta, includeHealth);
+                // Kept before the reply is written, so it is there whether or
+                // not the client is still listening.
+                this.handler.RecordChangeResult(this.handler.CurrentSession, cmdType, parameters, result);
 
                 RhinoApp.WriteLine("Command execution complete");
                 return result;

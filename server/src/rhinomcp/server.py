@@ -51,8 +51,11 @@ LONG_RUNNING_COMMANDS = frozenset(
         "gh_run_solution",
         "gh_expire_solution",
         "gh_set_parameter_value",
+        # Reads, but queues behind the change it is asked about.
+        "get_last_change_result",
     }
 )
+RECOVERY_COMMAND = "get_last_change_result"
 # Opt-in perception: when enabled, every mutating command carries an
 # `include_delta` flag on the envelope, and the plugin attaches a `_delta` block
 # (created_ids / deleted_ids / count_before / count_after) to the result so a
@@ -130,6 +133,7 @@ READONLY_RETRY_COMMANDS = {
     "get_document_summary",
     "get_context",
     "get_objects",
+    "get_last_change_result",
     "capture_viewport",
     "get_commands",
     "describe_capabilities",
@@ -195,6 +199,7 @@ COMMANDS_SINCE: Dict[str, str] = {
     "zoom_to": "0.5.0",
     "begin_undo_group": "0.5.2",
     "end_undo_group": "0.5.2",
+    "get_last_change_result": "0.5.2",
 }
 PLUGIN_UPDATE_ADVICE = (
     "Update rhinomcp in Rhino's Package Manager (Tools > Package Manager > "
@@ -279,23 +284,37 @@ def response_timeout(command_type: str) -> float:
     return RHINO_TIMEOUT
 
 
-def timeout_guidance(command_type: str) -> str:
+def timeout_guidance(command_type: str, can_recover: bool = False) -> str:
     """What a client should do after the server stopped waiting for a command.
 
     The plugin runs every command to the end whether or not anyone is still
     listening, so for a command that changes something a timeout says nothing
-    about the outcome.
+    about the outcome. can_recover: the connected plugin keeps the last change
+    result, so the client can ask for it instead of inspecting by hand.
     """
+    if command_type == RECOVERY_COMMAND:
+        return (
+            "The earlier change is still running in Rhino, and this call waits "
+            "for it. Call get_last_change_result again; do not repeat the change."
+        )
     if command_type in READONLY_RETRY_COMMANDS:
         return (
             "Rhino may still be busy with an earlier command. This command "
             "only reads, so repeating it is safe."
         )
-    return (
+    outcome = (
         "The outcome is unknown, not a failure: Rhino keeps running a command "
         f"after the server stops waiting, so '{command_type}' has probably "
-        "completed or will. Inspect the document or canvas before deciding "
-        "what to do; repeating the command blindly can apply the change twice."
+        "completed or will. "
+    )
+    if can_recover:
+        return outcome + (
+            "Call get_last_change_result to get its result once it has "
+            "finished; repeating the command blindly can apply the change twice."
+        )
+    return outcome + (
+        "Inspect the document or canvas before deciding what to do; repeating "
+        "the command blindly can apply the change twice."
     )
 
 
@@ -636,6 +655,15 @@ class RhinoConnection:
                     logger.warning(f"Version skew: {advice}")
             return self._capabilities
 
+    def _plugin_advertises(self, command_type: str) -> bool:
+        """Whether the plugin on this socket listed the command. Reads only what
+        is already known: no command is sent, so it is safe on a dead socket."""
+        capabilities = self._capabilities or {}
+        return any(
+            isinstance(entry, dict) and entry.get("name") == command_type
+            for entry in capabilities.get("commands", [])
+        )
+
     def _plugin_version_text(self) -> str:
         """The plugin version for messages, or what is known in its place."""
         if self._capabilities is None:
@@ -795,13 +823,15 @@ class RhinoConnection:
             return result
         except socket.timeout:
             logger.error("Socket timeout while waiting for response from Rhino")
+            # Read before the disconnect drops what this plugin advertised.
+            can_recover = self._plugin_advertises(RECOVERY_COMMAND)
             # Don't try to reconnect here - let the get_rhino_connection handle reconnection
             # Just invalidate the current socket so it will be recreated next time
             self.disconnect()
             raise RhinoError(
                 f"Timeout waiting for Rhino response to '{command_type}'.",
                 "timeout",
-                timeout_guidance(command_type),
+                timeout_guidance(command_type, can_recover),
             )
         except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
             logger.error(f"Socket connection error: {str(e)}")

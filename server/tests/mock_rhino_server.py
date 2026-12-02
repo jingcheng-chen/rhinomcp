@@ -143,6 +143,9 @@ class MockRhinoServer:
         self.received_params: Dict[str, Dict[str, Any]] = {}
         # Seconds to wait before answering, so a test can provoke a client timeout.
         self.response_delay = 0.0
+        # Each session's last change result, oldest first.
+        self.last_changes: Dict[str, Dict[str, Any]] = {}
+        self.document_name = "mock.3dm"
 
         # Mock document state
         self.objects: Dict[str, Dict[str, Any]] = {}
@@ -355,7 +358,11 @@ class MockRhinoServer:
         "zoom_to": (0, 5, 0),
         "begin_undo_group": (0, 5, 2),
         "end_undo_group": (0, 5, 2),
+        "get_last_change_result": (0, 5, 2),
     }
+
+    # How many sessions' last change results the plugin keeps.
+    LAST_CHANGE_SESSIONS = 16
 
     def _handlers(self) -> Dict[str, Any]:
         """The mock's command surface, built once. describe_capabilities reports
@@ -388,6 +395,7 @@ class MockRhinoServer:
             "redo": self._redo,
             "begin_undo_group": self._begin_undo_group,
             "end_undo_group": self._end_undo_group,
+            "get_last_change_result": self._get_last_change_result,
             "boolean_union": self._boolean_union,
             "boolean_difference": self._boolean_difference,
             "boolean_intersection": self._boolean_intersection,
@@ -410,6 +418,54 @@ class MockRhinoServer:
         return self._handler_table
 
     def _process_command(self, command: Dict[str, Any]) -> Dict[str, Any]:
+        """Run a command and keep its response as the session's last change
+        result when it is a change, mirroring the plugin's ExecuteCommand."""
+        response = self._run_command_once(command)
+        cmd_type = command.get("type", "")
+        session = getattr(self._client, "session", None)
+        is_preview = bool((command.get("params") or {}).get("dry_run"))
+        if session and cmd_type in self._MUTATING_COMMANDS and not is_preview:
+            self.last_changes.pop(session, None)
+            self.last_changes[session] = {
+                "command": cmd_type,
+                "response": response,
+                "finished_at": time.monotonic(),
+                "document_name": self.document_name,
+            }
+            while len(self.last_changes) > self.LAST_CHANGE_SESSIONS:
+                self.last_changes.pop(next(iter(self.last_changes)))
+        return response
+
+    def _get_last_change_result(self, params: Dict) -> Dict:
+        session = getattr(self._client, "session", None)
+        kept = self.last_changes.get(session) if session else None
+        if not kept:
+            return {
+                "found": False,
+                "message": "No change result is kept for this session."
+                if session
+                else "Change results are kept only for clients that send a session token.",
+            }
+        response = kept["response"]
+        answer = {
+            "found": True,
+            "command": kept["command"],
+            "status": response["status"],
+            "seconds_ago": round(time.monotonic() - kept["finished_at"], 1),
+            "document_name": kept["document_name"],
+        }
+        if response["status"] == "success":
+            answer["result"] = response.get("result")
+        else:
+            answer["error"] = {
+                k: response[k] for k in ("message", "code", "guidance") if k in response
+            }
+        answer["message"] = (
+            f"Last change by this session: '{kept['command']}', {response['status']}."
+        )
+        return answer
+
+    def _run_command_once(self, command: Dict[str, Any]) -> Dict[str, Any]:
         """Process a command and return a response."""
         cmd_type = command.get("type", "")
         params = command.get("params", {})
