@@ -95,6 +95,25 @@ jobs:
       - name: Build plugin
         run: dotnet build plugin/rhinomcp.sln --configuration Release --no-restore
 
+  test-tray-windows:
+    name: Tray App Handle Test (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build plugin and tray app
+        run: dotnet build plugin/rhinomcp.sln --configuration Release
+
+      - name: Tray app does not inherit file handles
+        shell: pwsh
+        run: ./plugin/tests/tray-handle-leak.ps1 -Plugin plugin/bin/Release/net8.0/rhinomcp.rhp
+
   lint-python:
     name: Lint Python Code
     runs-on: ubuntu-latest
@@ -131,7 +150,7 @@ jobs:
   all-tests-pass:
     name: All Tests Pass
     runs-on: ubuntu-latest
-    needs: [test-python, test-schemas, build-plugin]
+    needs: [test-python, test-schemas, build-plugin, test-tray-windows]
     steps:
       - name: All tests passed
         run: echo "All CI checks passed successfully!"
