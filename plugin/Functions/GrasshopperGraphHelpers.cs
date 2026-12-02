@@ -323,6 +323,8 @@ public partial class RhinoMCPFunctions
             .ToList();
     }
 
+    private static readonly string[] GroupSpecKeys = { "name", "label", "nickname", "alias", "role", "targets", "color" };
+
     private static JArray CreateGrasshopperGroups(
         GH_Document doc,
         JArray groupSpecs,
@@ -344,6 +346,13 @@ public partial class RhinoMCPFunctions
                 throw new ArgumentException("Each group entry must be an object.");
             }
 
+            var unknownKeys = spec.Properties().Select(p => p.Name).Where(k => !GroupSpecKeys.Contains(k)).ToList();
+            if (unknownKeys.Count > 0)
+            {
+                throw new ArgumentException(
+                    $"Unknown group key(s): {string.Join(", ", unknownKeys)}. A group takes {string.Join(", ", GroupSpecKeys)}; list its members in targets.");
+            }
+
             string name = OptionalString(spec, "name") ?? OptionalString(spec, "label") ?? OptionalString(spec, "nickname");
             if (string.IsNullOrWhiteSpace(name))
             {
@@ -362,9 +371,14 @@ public partial class RhinoMCPFunctions
 
             var group = new GH_Group { NickName = name };
             var colorArray = spec["color"]?.ToObject<int[]>();
-            if (colorArray != null && colorArray.Length >= 3)
+            if (colorArray != null)
             {
+                if (colorArray.Length != 3 && colorArray.Length != 4)
+                {
+                    throw new ArgumentException($"Group '{name}' color must be [r, g, b] or [r, g, b, a], each 0-255.");
+                }
                 group.Colour = Color.FromArgb(
+                    colorArray.Length == 4 ? Clamp(colorArray[3], 0, 255) : 255,
                     Clamp(colorArray[0], 0, 255),
                     Clamp(colorArray[1], 0, 255),
                     Clamp(colorArray[2], 0, 255));
@@ -385,7 +399,8 @@ public partial class RhinoMCPFunctions
             {
                 ["instance_id"] = group.InstanceGuid.ToString(),
                 ["name"] = group.NickName,
-                ["object_count"] = targets.Count
+                ["object_count"] = targets.Count,
+                ["color"] = new JArray { group.Colour.R, group.Colour.G, group.Colour.B, group.Colour.A }
             };
             AddGraphMetadataFields(groupResult, group);
             createdGroups.Add(groupResult);

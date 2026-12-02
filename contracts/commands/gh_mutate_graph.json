@@ -147,10 +147,11 @@
         "role": { "type": "string", "minLength": 1 },
         "targets": { "$ref": "#/$defs/selectors" },
         "color": {
+          "description": "Group colour as [r, g, b] or [r, g, b, a], each 0-255. Alpha defaults to 255. This is not Grasshopper's A;R;G;B order.",
           "type": "array",
           "items": { "type": "integer", "minimum": 0, "maximum": 255 },
           "minItems": 3,
-          "maxItems": 3
+          "maxItems": 4
         }
       },
       "anyOf": [

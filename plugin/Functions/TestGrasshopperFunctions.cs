@@ -402,6 +402,71 @@ public partial class RhinoMCPFunctions
                 }
             });
 
+            Record("gh_build_graph values and groups", () =>
+            {
+                var graph = GhBuildGraph(new JObject
+                {
+                    ["graph_id"] = "MCPTestValuesGroups",
+                    ["components"] = new JArray
+                    {
+                        new JObject { ["alias"] = "vg_note", ["component_name"] = "Scribble", ["text"] = "Parameters" },
+                        new JObject { ["alias"] = "vg_int", ["component_name"] = "Integer", ["value"] = 1200 },
+                        new JObject { ["alias"] = "vg_panel", ["component_name"] = "Panel" }
+                    },
+                    ["connections"] = new JArray { new JObject { ["source"] = "vg_int", ["target"] = "vg_panel" } },
+                    ["groups"] = new JArray
+                    {
+                        new JObject
+                        {
+                            ["name"] = "Values",
+                            ["targets"] = new JArray { "vg_int", "vg_panel" },
+                            ["color"] = new JArray { 26, 74, 232, 150 }
+                        }
+                    }
+                });
+                foreach (var id in (graph["aliases"] as JObject)?.Properties().Select(p => p.Value.ToString()) ?? Enumerable.Empty<string>())
+                {
+                    createdIds.Add(id);
+                }
+                var group = (graph["groups"] as JArray)?.OfType<JObject>().FirstOrDefault()
+                    ?? throw new InvalidOperationException("gh_build_graph created no group.");
+                createdIds.Add(group["instance_id"]?.ToString());
+
+                var integer = (graph["diagnostics"]?["objects"] as JArray)?.OfType<JObject>()
+                    .FirstOrDefault(o => o["alias"]?.ToString() == "vg_int");
+                if ((integer?["outputs_with_data"]?.ToObject<int>() ?? 0) != 1)
+                {
+                    throw new InvalidOperationException("An Integer parameter created with a value holds no data.");
+                }
+                if ((group["object_count"]?.ToObject<int>() ?? 0) != 2)
+                {
+                    throw new InvalidOperationException($"A group with two targets holds {group["object_count"]} objects.");
+                }
+                if (group["color"]?.ToString(Newtonsoft.Json.Formatting.None) != "[26,74,232,150]")
+                {
+                    throw new InvalidOperationException($"Group color [26,74,232,150] came back as {group["color"]?.ToString(Newtonsoft.Json.Formatting.None)}.");
+                }
+
+                bool refused = false;
+                try
+                {
+                    GhBuildGraph(new JObject
+                    {
+                        ["graph_id"] = "MCPTestValuesGroups",
+                        ["components"] = new JArray { new JObject { ["alias"] = "vg_extra", ["component_name"] = "Panel" } },
+                        ["groups"] = new JArray { new JObject { ["name"] = "Typo", ["members"] = new JArray { "vg_extra" } } }
+                    });
+                }
+                catch (ArgumentException)
+                {
+                    refused = true;
+                }
+                if (!refused)
+                {
+                    throw new InvalidOperationException("A group with an unknown key was accepted.");
+                }
+            });
+
             Record("gh_capture_preview", () =>
             {
                 var previewGraph = GhBuildGraph(new JObject

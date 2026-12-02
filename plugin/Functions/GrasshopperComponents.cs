@@ -544,6 +544,7 @@ public partial class RhinoMCPFunctions
         var obj = TryCreateSpecialGrasshopperObject(componentName, parameters);
         if (obj != null)
         {
+            ApplyInitialValue(obj, parameters);
             return obj;
         }
 
@@ -563,7 +564,32 @@ public partial class RhinoMCPFunctions
             throw new InvalidOperationException($"Failed to create instance of component '{proxy.Desc.Name}'.");
         }
         InitializeSpecialComponent(obj, parameters);
+        ApplyInitialValue(obj, parameters);
         return obj;
+    }
+
+    private static void ApplyInitialValue(IGH_DocumentObject obj, JObject parameters)
+    {
+        var value = parameters["value"];
+        if (value == null || value.Type == JTokenType.Null) return;
+
+        // Sliders, toggles and panels read their value where they are created.
+        if (obj is GH_NumberSlider || obj is GH_BooleanToggle || obj is GH_Panel) return;
+
+        if (obj is GH_ValueList)
+        {
+            TrySetSpecialComponentValue(obj, value, parameters, out _);
+        }
+        else if (obj is IGH_Param param)
+        {
+            SetParamValue(param, value);
+        }
+        else
+        {
+            throw new ArgumentException(
+                $"'{obj.Name}' takes no value: value applies to sliders, toggles, panels, value lists and " +
+                "floating parameters such as Integer or Number. Set a component's input with a values entry or gh_set_parameter_value.");
+        }
     }
 
     private static IGH_DocumentObject TryCreateSpecialGrasshopperObject(string componentName, JObject parameters)

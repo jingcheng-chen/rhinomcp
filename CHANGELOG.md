@@ -69,6 +69,19 @@ the new commands with update advice.
   later change landed in that record, the next `undo` answered "Nothing to
   undo", and Rhino declined every new record, an undo group's included. Both
   commands now end that record after each step.
+- `gh_build_graph` no longer accepts input it then ignores (#94):
+  - `value` on a floating parameter (Integer, Number, Text, Boolean, Point,
+    Vector, Plane) sets its data, and on a Value List selects the item. It was
+    applied to sliders, toggles and panels only, so an Integer stayed empty.
+    `value` on a component with inputs is refused with advice to use `values`.
+    The same holds for `gh_add_component` and `gh_mutate_graph` create
+    operations. `value_count` now counts component values as well as `values`
+    entries.
+  - A group with a key the plugin does not know, such as `members` for
+    `targets`, is refused. It used to fall back to grouping every object in
+    the request. `gh_mutate_graph` groups behave the same.
+  - Group `color` takes `[r, g, b]` or `[r, g, b, a]`. A fourth value was
+    dropped and alpha forced to 255. Each created group reports its `color`.
 - The Windows tray app no longer locks the open `.3dm` (#81). `mcpstart`
   started `RhinoMCPTray.exe` in a way that handed it a copy of every
   inheritable handle Rhino held, and the tray outlives the Rhino that started
