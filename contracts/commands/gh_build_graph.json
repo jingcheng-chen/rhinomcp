@@ -38,7 +38,7 @@
           "nickname": { "type": "string", "minLength": 1 },
           "role": { "type": "string", "minLength": 1 },
           "value": {
-            "description": "Initial value for special controls such as Number Slider, Boolean Toggle, Panel, or Value List. Sliders accept numbers; toggles accept booleans; panels accept strings."
+            "description": "Initial value. Number Slider takes a number, Boolean Toggle a boolean, Panel a string, Value List an item name or index. A floating parameter (Integer, Number, Text, Boolean, Point, Vector, Plane) takes its data, or a list for several items. Refused on a component with inputs: set those with values."
           },
           "min": {
             "type": "number",
@@ -208,15 +208,17 @@
         "alias": { "$ref": "#/$defs/alias" },
         "role": { "type": "string", "minLength": 1 },
         "targets": {
+          "description": "Members of the group, by alias, instance GUID or nickname. Without targets the group takes every object this request created.",
           "type": "array",
           "items": { "$ref": "#/$defs/selector" },
           "minItems": 1
         },
         "color": {
+          "description": "Group colour as [r, g, b] or [r, g, b, a], each 0-255. Alpha defaults to 255. This is not Grasshopper's A;R;G;B order.",
           "type": "array",
           "items": { "type": "integer", "minimum": 0, "maximum": 255 },
           "minItems": 3,
-          "maxItems": 3
+          "maxItems": 4
         }
       },
       "anyOf": [

@@ -63,6 +63,10 @@ public partial class RhinoMCPFunctions
                 }
 
                 var obj = CreateGrasshopperObject(componentName, componentGuid, spec);
+                if (spec["value"] != null && spec["value"]!.Type != JTokenType.Null)
+                {
+                    valueCount++;
+                }
                 if (obj.Attributes == null)
                 {
                     obj.CreateAttributes();

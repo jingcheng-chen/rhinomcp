@@ -41,8 +41,15 @@ def gh_build_graph(
     Use gh_mutate_graph for follow-up edits and rewires involving existing
     components by persisted alias, Grasshopper instance GUID, or nickname.
 
-    Number Slider components support value/min/max/decimals. Layout supports
-    max_columns to wrap long dataflow chains into a compact readable canvas.
+    Number Slider components support value/min/max/decimals. A floating
+    parameter such as Integer, Number or Text takes its data in value.
+
+    A group is {"name": ..., "targets": [aliases], "color": [r, g, b] or
+    [r, g, b, a]}. Without targets it takes every component in the request.
+    Unknown group keys are refused.
+
+    Layout supports max_columns to wrap long dataflow chains into a compact
+    readable canvas.
 
     Minimal shape:
     components=[
