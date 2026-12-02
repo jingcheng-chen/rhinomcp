@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "get_last_change_result_result.json",
+  "title": "GetLastChangeResult Response",
+  "description": "found=true: the session's last change, with the result or error the plugin answered it with. found=false: nothing is kept for this session.",
+  "type": "object",
+  "properties": {
+    "found": { "type": "boolean" },
+    "command": { "type": "string", "minLength": 1, "description": "The command type of the change" },
+    "status": { "enum": ["success", "error"], "description": "How the change ended" },
+    "seconds_ago": { "type": "number", "minimum": 0, "description": "Seconds since the change finished" },
+    "document_name": { "type": ["string", "null"], "description": "The document that was active when the change finished; null when it was untitled or there was none" },
+    "result": { "description": "status=success: the change's result exactly as it was answered, perception blocks included" },
+    "error": {
+      "type": "object",
+      "description": "status=error: what the change was answered with",
+      "properties": {
+        "message": { "type": "string" },
+        "code": { "type": "string" },
+        "guidance": { "type": "string" }
+      },
+      "required": ["message"],
+      "additionalProperties": false
+    },
+    "message": { "type": "string" }
+  },
+  "required": ["found", "message"],
+  "if": { "properties": { "found": { "const": true } } },
+  "then": {
+    "required": ["command", "status", "seconds_ago", "document_name"],
+    "if": { "properties": { "status": { "const": "success" } } },
+    "then": { "required": ["result"], "properties": { "error": false } },
+    "else": { "required": ["error"], "properties": { "result": false } }
+  },
+  "else": {
+    "properties": { "command": false, "status": false, "seconds_ago": false, "document_name": false, "result": false, "error": false }
+  },
+  "additionalProperties": false
+}

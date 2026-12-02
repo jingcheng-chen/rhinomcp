@@ -3046,3 +3046,171 @@ class TestUndoGroups:
         import rhinomcp
 
         return await rhinomcp.mcp.call_tool(tool, args)
+
+
+class TestLastChangeResult:
+    """get_last_change_result: what a session's last change did (#103)."""
+
+    PORT = 19990
+    BOX = {"type": "BOX", "params": {"width": 1, "length": 1, "height": 1}}
+
+    @pytest.fixture
+    def rhino(self):
+        server = MockRhinoServer(port=self.PORT)
+        server.plugin_version = "0.5.2"
+        server.start()
+        yield server
+        server.stop()
+
+    def _connection(self, session="session-a"):
+        import rhinomcp.server as srv
+
+        conn = srv.RhinoConnection(host="127.0.0.1", port=self.PORT)
+        conn.session = session
+        return conn
+
+    def test_nothing_kept_answers_found_false(self, rhino):
+        conn = self._connection()
+        answer = conn.send_command("get_last_change_result")
+        conn.disconnect()
+
+        assert answer["found"] is False
+        assert set(answer) == {"found", "message"}
+
+    def test_a_change_whose_reply_was_never_read_is_returned(self, rhino, monkeypatch):
+        import rhinomcp.server as srv
+
+        conn = self._connection()
+        conn.send_command("get_context")
+        rhino.response_delay = 0.4
+        monkeypatch.setattr(srv, "RHINO_TIMEOUT", 0.1)
+        with pytest.raises(Exception) as info:
+            conn.send_command("create_object", {**self.BOX, "name": "Lost"})
+        assert info.value.code == "timeout"
+        # The plugin has the command, so the error names the way to recover.
+        assert "Call get_last_change_result" in str(info.value)
+        assert "Inspect the document" not in str(info.value)
+
+        # The same session on a new socket; the read queues behind the change.
+        answer = conn.send_command("get_last_change_result")
+        conn.disconnect()
+
+        assert answer["found"] is True
+        assert answer["command"] == "create_object"
+        assert answer["status"] == "success"
+        assert answer["result"]["name"] == "Lost"
+        assert answer["document_name"] == "mock.3dm"
+        assert answer["seconds_ago"] >= 0
+        assert "error" not in answer
+        assert len(rhino.objects) == 1
+
+    def test_reads_do_not_replace_it_and_the_next_change_does(self, rhino):
+        conn = self._connection()
+        conn.send_command("create_object", {**self.BOX, "name": "First"})
+        conn.send_command("get_context")
+        conn.send_command("get_last_change_result")
+        assert conn.send_command("get_last_change_result")["result"]["name"] == "First"
+
+        conn.send_command("create_layer", {"name": "Walls"})
+        answer = conn.send_command("get_last_change_result")
+        conn.disconnect()
+
+        assert answer["command"] == "create_layer"
+
+    def test_a_failed_change_is_returned_with_its_error(self, rhino):
+        conn = self._connection()
+        conn.send_command("create_object", {**self.BOX, "name": "Before"})
+        with pytest.raises(Exception):
+            conn.send_command(
+                "delete_object", {"id": "00000000-0000-0000-0000-000000000000"}
+            )
+        answer = conn.send_command("get_last_change_result")
+        conn.disconnect()
+
+        assert answer["command"] == "delete_object"
+        assert answer["status"] == "error"
+        assert answer["error"]["message"]
+        assert "result" not in answer
+
+    def test_the_perception_blocks_come_back_with_the_result(self, rhino, monkeypatch):
+        import rhinomcp.server as srv
+
+        monkeypatch.setattr(srv, "RHINO_PERCEPTION", True)
+        conn = self._connection()
+        created = conn.send_command("create_object", self.BOX)
+        answer = conn.send_command("get_last_change_result")
+        conn.disconnect()
+
+        assert answer["result"]["_delta"] == created["_delta"]
+        assert answer["result"]["_delta"]["created_count"] == 1
+
+    def test_a_session_never_sees_another_sessions_result(self, rhino):
+        first = self._connection("session-a")
+        first.send_command("create_object", self.BOX)
+        second = self._connection("session-b")
+        answer = second.send_command("get_last_change_result")
+        first.disconnect()
+        second.disconnect()
+
+        assert answer["found"] is False
+
+    def test_a_client_without_a_session_token_keeps_nothing(self, rhino):
+        conn = self._connection(session=None)
+        conn.send_command("create_object", self.BOX)
+        answer = conn.send_command("get_last_change_result")
+        conn.disconnect()
+
+        assert answer["found"] is False
+        assert "session token" in answer["message"]
+
+    def test_only_the_most_recent_sessions_are_kept(self, rhino):
+        for i in range(rhino.LAST_CHANGE_SESSIONS + 1):
+            conn = self._connection(f"session-{i}")
+            conn.send_command("create_object", self.BOX)
+            conn.disconnect()
+
+        oldest = self._connection("session-0")
+        newest = self._connection(f"session-{rhino.LAST_CHANGE_SESSIONS}")
+        assert oldest.send_command("get_last_change_result")["found"] is False
+        assert newest.send_command("get_last_change_result")["found"] is True
+        oldest.disconnect()
+        newest.disconnect()
+
+    def test_an_older_plugin_refuses_it_and_the_timeout_does_not_name_it(
+        self, monkeypatch
+    ):
+        import rhinomcp.server as srv
+
+        old = MockRhinoServer(port=19989)
+        old.plugin_version = "0.5.1"
+        old.start()
+        try:
+            conn = srv.RhinoConnection(host="127.0.0.1", port=19989)
+            with pytest.raises(Exception) as refused:
+                conn.send_command("get_last_change_result")
+            assert refused.value.code == "unsupported"
+            assert "needs plugin 0.5.2" in str(refused.value) or "0.5.2" in str(
+                refused.value
+            )
+            assert "get_last_change_result" not in old.received_commands
+
+            old.response_delay = 0.4
+            monkeypatch.setattr(srv, "RHINO_TIMEOUT", 0.1)
+            with pytest.raises(Exception) as timed_out:
+                conn.send_command("create_object", self.BOX)
+            assert timed_out.value.code == "timeout"
+            assert "get_last_change_result" not in str(timed_out.value)
+            assert "Inspect the document or canvas" in str(timed_out.value)
+        finally:
+            old.stop()
+
+    def test_it_waits_as_long_as_a_long_running_command(self, monkeypatch):
+        import rhinomcp.server as srv
+
+        assert "get_last_change_result" in srv.LONG_RUNNING_COMMANDS
+        monkeypatch.setattr(srv, "RHINO_TIMEOUT", 15.0)
+        assert srv.response_timeout("get_last_change_result") == 60.0
+        assert srv.timeout_guidance("get_last_change_result") == (
+            "The earlier change is still running in Rhino, and this call waits "
+            "for it. Call get_last_change_result again; do not repeat the change."
+        )

@@ -28,7 +28,17 @@ the new commands with update advice.
 - `_undo_group`, attached by the plugin to the first change after the
   client's group ended without `end_undo_group`, is stripped before response
   validation like `_delta` and `_health`.
-- Version tables: `begin_undo_group` and `end_undo_group` in `COMMANDS_SINCE`.
+- New `get_last_change_result` tool (#103): the result of the most recent
+  change this client made, whether or not it received it. After a change
+  reports a timeout, the agent asks for the result instead of repeating the
+  change. It answers `found: false` when nothing is kept. Read-only; waits at
+  least 60 seconds, because a call made while the change is still running
+  waits for it. Requires plugin 0.5.2.
+- The `timeout` error for a change names `get_last_change_result` as the next
+  step when the connected plugin has it; against an older plugin it keeps the
+  "inspect the document or canvas" wording.
+- Version tables: `begin_undo_group`, `end_undo_group` and
+  `get_last_change_result` in `COMMANDS_SINCE`.
 
 ### Plugin (`rhinomcp` on Yak)
 
@@ -50,6 +60,14 @@ the new commands with update advice.
   from a client other than the one that began the group, are refused with
   `invalid_argument`. A record Rhino declines (a command is still running, or
   undo is off) is refused with `rhino_error`.
+- The plugin keeps each session's last change result: what the most recent
+  command not marked read-only was answered with, a failed one included, kept
+  whether or not the reply was delivered. It is replaced only by that
+  session's next change, has no time limit, outlives its document, and is
+  dropped on `mcpstop`. Results are kept for the 16 sessions that changed
+  something most recently, and only for clients that send a session token.
+  `get_last_change_result` returns it with the command name, status, seconds
+  since it finished and the document name. A `dry_run` is not kept.
 - New `ManagesUndo` flag on `[McpCommand]` for commands that handle undo
   records themselves (`undo`, `redo`, `begin_undo_group`, `end_undo_group`):
   the dispatcher gives them no record of its own, and unlike `ReadOnly` they

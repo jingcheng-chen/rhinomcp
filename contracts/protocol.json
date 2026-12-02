@@ -41,6 +41,7 @@
             "redo",
             "begin_undo_group",
             "end_undo_group",
+            "get_last_change_result",
             "boolean_union",
             "boolean_difference",
             "boolean_intersection",

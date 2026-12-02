@@ -1151,7 +1151,7 @@ def test_protocol_envelope():
         "create_layer", "delete_layer", "get_or_set_current_layer",
         "execute_rhinoscript_python_code", "execute_rhinocommon_csharp_code",
         "capture_viewport", "set_camera", "zoom_to", "undo", "redo",
-        "begin_undo_group", "end_undo_group",
+        "begin_undo_group", "end_undo_group", "get_last_change_result",
         "boolean_union", "boolean_difference", "boolean_intersection",
         "loft", "extrude_curve", "create_planar_region", "sweep1", "offset_curve", "pipe",
         "project_curve", "intersect_curves", "split_curve",
@@ -1569,6 +1569,53 @@ def test_undo_group_schemas():
     return all_passed
 
 
+def test_last_change_result_schema():
+    """get_last_change_result: no params, and a result that is found or not."""
+    print("\n=== Testing get_last_change_result ===")
+    all_passed = True
+
+    command = "commands/get_last_change_result.json"
+    result = "responses/get_last_change_result_result.json"
+    found = {
+        "found": True, "command": "create_objects", "status": "success",
+        "seconds_ago": 12.5, "document_name": "house.3dm",
+        "result": {"success_count": 200, "_delta": {"created_count": 200}},
+        "message": "Last change by this session: 'create_objects', success.",
+    }
+    failed = {
+        **{k: v for k, v in found.items() if k != "result"},
+        "status": "error",
+        "error": {"message": "Object not found", "code": "not_found", "guidance": "Call get_objects."},
+    }
+    cases = [
+        (command, {}, True, "no parameters"),
+        (command, {"session": "a"}, False, "unknown field"),
+        (result, found, True, "a successful change"),
+        (result, {**found, "document_name": None}, True, "untitled document"),
+        (result, failed, True, "a failed change"),
+        (result, {**failed, "error": {"message": "Unknown"}}, True, "an uncoded error"),
+        (result, {"found": False, "message": "No change result is kept for this session."}, True, "nothing kept"),
+        (result, {"found": False, "message": "m", "command": "create_object"}, False, "not found with a command"),
+        (result, {"found": True, "message": "m"}, False, "found without the change"),
+        (result, {k: v for k, v in found.items() if k != "result"}, False, "success without a result"),
+        (result, {**found, "error": {"message": "m"}}, False, "success with an error"),
+        (result, {**failed, "result": {}}, False, "error with a result"),
+        (result, {k: v for k, v in failed.items() if k != "error"}, False, "error without the error"),
+        (result, {**found, "seconds_ago": -1}, False, "negative age"),
+        (result, {**found, "status": "running"}, False, "unknown status"),
+        (result, {**found, "params": {}}, False, "the original parameters"),
+    ]
+    for path, example, should_pass, label in cases:
+        ok = not list(Draft202012Validator(load_schema_with_refs(path)).iter_errors(example))
+        if ok == should_pass:
+            print(f"  {'PASS' if should_pass else 'CORRECTLY REJECTED'}: {path} {label}")
+        else:
+            print(f"  FAIL: {path} {label} ({'rejected' if should_pass else 'accepted'})")
+            all_passed = False
+
+    return all_passed
+
+
 def main():
     """Run all tests."""
     print("RhinoMCP Schema Validation Tests")
@@ -1593,6 +1640,7 @@ def main():
     results.append(("capture_viewport", test_capture_viewport_schema()))
     results.append(("camera commands", test_camera_schemas()))
     results.append(("undo group commands", test_undo_group_schemas()))
+    results.append(("get_last_change_result", test_last_change_result_schema()))
     test_sweep_planar_cap_schema()
     results.append(("sweep planar caps", True))
 

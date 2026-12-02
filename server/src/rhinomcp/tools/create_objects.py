@@ -37,7 +37,8 @@ def create_objects(ctx: Context, objects: List[Dict[str, Any]]) -> str:
     how the other types are positioned.
 
     A large batch can take a while. If this tool reports a timeout, the objects
-    have probably been created anyway: inspect the document before repeating it.
+    have probably been created anyway: call get_last_change_result before
+    repeating it.
 
     Returns:
     A message indicating the created objects.

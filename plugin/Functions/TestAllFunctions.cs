@@ -628,6 +628,57 @@ public partial class RhinoMCPFunctions
             results["undo_group"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
         }
 
+        // Test: last change result. The dispatcher records it, so this drives
+        // the store the way the dispatcher does: per session, changes only.
+        {
+            string sessionBefore = CurrentSession;
+            const string testSession = "mcptest-last-change";
+            const string otherSession = "mcptest-last-change-other";
+            try
+            {
+                CurrentSession = testSession;
+                if (GetLastChangeResult(new JObject())["found"]?.ToObject<bool>() != false)
+                    throw new Exception("nothing kept should report found=false");
+
+                var answered = new JObject { ["status"] = "success", ["result"] = new JObject { ["name"] = "MCPTest kept" } };
+                RecordChangeResult(testSession, "create_object", new JObject(), answered);
+                RecordChangeResult(testSession, "get_context", new JObject(), new JObject { ["status"] = "success", ["result"] = new JObject() });
+                RecordChangeResult(testSession, "boolean_union", new JObject { ["dry_run"] = true }, new JObject { ["status"] = "success", ["result"] = new JObject() });
+                RecordChangeResult(null, "create_object", new JObject(), new JObject { ["status"] = "success", ["result"] = new JObject() });
+
+                var kept = GetLastChangeResult(new JObject());
+                if (kept["found"]?.ToObject<bool>() != true || kept["command"]?.ToString() != "create_object"
+                    || kept["status"]?.ToString() != "success" || kept["result"]?["name"]?.ToString() != "MCPTest kept")
+                    throw new Exception($"a read or a dry_run replaced the kept change: {kept}");
+
+                RecordChangeResult(testSession, "delete_object", new JObject(),
+                    new JObject { ["status"] = "error", ["message"] = "Object not found", ["code"] = McpException.NotFound });
+                var failed = GetLastChangeResult(new JObject());
+                if (failed["status"]?.ToString() != "error" || failed["error"]?["code"]?.ToString() != McpException.NotFound
+                    || failed["result"] != null)
+                    throw new Exception($"a failed change was not kept with its error: {failed}");
+
+                CurrentSession = otherSession;
+                if (GetLastChangeResult(new JObject())["found"]?.ToObject<bool>() != false)
+                    throw new Exception("a session saw another session's result");
+
+                results["last_change_result"] = new JObject { ["status"] = "pass" };
+            }
+            catch (Exception e)
+            {
+                results["last_change_result"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+            }
+            finally
+            {
+                lock (_lastChangesLock)
+                {
+                    _lastChanges.Remove(testSession);
+                    _lastChanges.Remove(otherSession);
+                }
+                CurrentSession = sessionBefore;
+            }
+        }
+
         // Test 19: DeleteObject
         try
         {

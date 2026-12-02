@@ -351,6 +351,7 @@ the owner's next change then carries an `_undo_group` block saying so. `end_undo
 | `get_commands`                                                                                                | List available commands                                |
 | `undo` / `redo`                                                                                               | Undo and redo                                          |
 | `begin_undo_group` / `end_undo_group`                                                                         | Make several edits one undo step                       |
+| `get_last_change_result`                                                                                      | What your last change did, after a timeout             |
 
 </details>
 
