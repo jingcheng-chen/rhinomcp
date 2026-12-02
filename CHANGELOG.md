@@ -78,6 +78,12 @@ the new commands with update advice.
   record alone, so this states the documented contract rather than changing
   behaviour.
 
+- `execute_rhinocommon_csharp_code` scripts can name Grasshopper types by
+  their full name (`Grasshopper.Instances.ActiveCanvas`,
+  `Grasshopper.Kernel.Special.GH_Panel`), so reaching the canvas from a script
+  no longer needs reflection. No Grasshopper namespace is imported by default,
+  and a script that only uses RhinoCommon runs as before (#107).
+
 ### Fixed
 
 - `undo` and `redo` no longer leave an undo record open. Called outside a

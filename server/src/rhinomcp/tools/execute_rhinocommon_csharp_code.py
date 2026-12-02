@@ -39,6 +39,10 @@ def execute_rhinocommon_csharp_code(
        - System, System.Collections.Generic, System.Linq
        - Rhino, Rhino.Geometry, Rhino.DocObjects, Rhino.Commands
 
+       Grasshopper types are available by their full name, with no import,
+       e.g. `Grasshopper.Instances.ActiveCanvas` or
+       `Grasshopper.Kernel.Special.GH_Panel` (plugin 0.5.2 and later).
+
     3. Use `output.AppendLine()` to return results to the caller (like print() in Python)
 
     Parameters:
