@@ -1172,9 +1172,15 @@ public partial class RhinoMCPFunctions
             });
 
             var shObj = doc.Objects.Find(new Guid(shId));
-            var shBrep = shObj.Geometry as Brep;
+            // Rhino stores a box as an extrusion when it can, so convert rather
+            // than cast: the edge check below needs brep topology either way.
+            var shBrep = Brep.TryConvertBrep(shObj.Geometry);
             if (shBrep == null)
-                throw new Exception("modified object is not a brep");
+            {
+                DeleteObject(new JObject { ["id"] = shId });
+                throw new Exception(
+                    "modified object has no brep form: " + shObj.Geometry.GetType().Name);
+            }
 
             double worst = -1.0;
             foreach (var v in shBrep.Vertices)
