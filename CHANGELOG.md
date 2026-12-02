@@ -86,6 +86,11 @@ the new commands with update advice.
   record alone, so this states the documented contract rather than changing
   behaviour.
 
+- `execute_rhinocommon_csharp_code` scripts can name Grasshopper types by
+  their full name (`Grasshopper.Instances.ActiveCanvas`,
+  `Grasshopper.Kernel.Special.GH_Panel`), so reaching the canvas from a script
+  no longer needs reflection. No Grasshopper namespace is imported by default,
+  and a script that only uses RhinoCommon runs as before (#107).
 - A Panel's `size`, `draw_paths` and `draw_indices` can be set when it is
   created and changed afterwards; resizing keeps its position. On any object
   that is not a Panel the fields are refused, naming the field and the object.

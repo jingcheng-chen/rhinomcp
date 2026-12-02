@@ -495,6 +495,28 @@ public partial class RhinoMCPFunctions
             results["execute_rhinoscript"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
         }
 
+        // Test 16b: a C# script names a Grasshopper type without reflection, and
+        // doing so does not open the Grasshopper canvas.
+        try
+        {
+            bool canvasWasOpen = Grasshopper.Instances.ActiveCanvas != null;
+            var ghScript = ExecuteRhinoCommonCSharp(new JObject
+            {
+                ["code"] = "output.Append((Grasshopper.Instances.ActiveCanvas != null).ToString());"
+            });
+            if (!(ghScript["success"]?.ToObject<bool>() ?? false))
+                throw new Exception(ghScript["message"]?.ToString() ?? "script failed");
+            if (ghScript["output"]?.ToString() != canvasWasOpen.ToString())
+                throw new Exception("script saw canvas open = " + ghScript["output"] + ", expected " + canvasWasOpen);
+            if ((Grasshopper.Instances.ActiveCanvas != null) != canvasWasOpen)
+                throw new Exception("running the script changed whether the Grasshopper canvas is open");
+            results["csharp_script_grasshopper_types"] = new JObject { ["status"] = "pass" };
+        }
+        catch (Exception e)
+        {
+            results["csharp_script_grasshopper_types"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+        }
+
         // Test 17: Undo
         if (doc.UndoRecordingIsActive)
         {

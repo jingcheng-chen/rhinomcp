@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
@@ -58,6 +59,10 @@ public partial class RhinoMCPFunctions
                     typeof(Point3d).Assembly,                   // Rhino.Geometry (same as RhinoCommon)
                     Assembly.Load("System.Runtime")             // Required for some types
                 )
+                // Grasshopper types by full name, e.g. Grasshopper.Instances.ActiveCanvas.
+                // No Grasshopper imports: a default import could make a type name in an
+                // existing script ambiguous.
+                .AddReferences(GrasshopperScriptReferences())
                 // Add common imports so users don't need to add using statements
                 .AddImports(
                     "System",
@@ -73,6 +78,35 @@ public partial class RhinoMCPFunctions
             _scriptOptionsInitialized = true;
             return _scriptOptions;
         }
+    }
+
+    /// <summary>
+    /// The Grasshopper assemblies a script may reference, or none when Grasshopper
+    /// cannot be loaded: a script that only uses RhinoCommon must still run then.
+    /// </summary>
+    private static Assembly[] GrasshopperScriptReferences()
+    {
+        try
+        {
+            return LoadGrasshopperAssemblies();
+        }
+        catch (Exception e)
+        {
+            RhinoApp.WriteLine($"RhinoMCP: C# scripts cannot use Grasshopper types ({e.Message})");
+            return Array.Empty<Assembly>();
+        }
+    }
+
+    // Kept apart and not inlined so a missing Grasshopper assembly fails here,
+    // inside the try above, and not while the caller is being compiled.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Assembly[] LoadGrasshopperAssemblies()
+    {
+        return new[]
+        {
+            typeof(Grasshopper.Instances).Assembly,             // Grasshopper
+            typeof(GH_IO.Serialization.GH_Archive).Assembly     // GH_IO: .gh / .ghx files
+        };
     }
 
     [McpCommand("execute_rhinocommon_csharp_code")]
