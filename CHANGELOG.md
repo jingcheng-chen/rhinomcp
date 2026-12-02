@@ -69,6 +69,11 @@ the new commands with update advice.
   later change landed in that record, the next `undo` answered "Nothing to
   undo", and Rhino declined every new record, an undo group's included. Both
   commands now end that record after each step.
+- The Windows tray app no longer locks the open `.3dm` (#81). `mcpstart`
+  started `RhinoMCPTray.exe` in a way that handed it a copy of every
+  inheritable handle Rhino held, and the tray outlives the Rhino that started
+  it, so saves failed and the document went read-only. It now starts without
+  inheriting handles.
 - `gh_get_canvas_state` and the other Grasshopper readers no longer freeze
   Rhino on a parameter whose data type is abstract, such as the generic input
   on the placeholder Grasshopper puts in for a missing plugin's component.

@@ -1,6 +1,7 @@
 ﻿using System;
-using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace RhinoMCPPlugin
 {
@@ -20,22 +21,46 @@ namespace RhinoMCPPlugin
         public static bool Launch(bool showWindow)
         {
             if (!OperatingSystem.IsWindows() || !File.Exists(ExePath)) return false;
-            try
-            {
-                var start = new ProcessStartInfo(ExePath, showWindow ? "--show" : "")
-                {
-                    UseShellExecute = false,
-                    WorkingDirectory = Path.GetDirectoryName(ExePath),
-                };
-                // Rhino's port settings must not leak into the shared tray app.
-                start.Environment.Remove(RhinoMCPServerController.PortEnvironmentVariable);
-                Process.Start(start)?.Dispose();
-                return true;
-            }
-            catch (Exception)
+
+            // Process.Start lets the child inherit every inheritable handle Rhino
+            // holds, the open .3dm among them, and the tray outlives this Rhino:
+            // the document stayed locked (#81). CreateProcess can refuse them.
+            var commandLine = new StringBuilder($"\"{ExePath}\"{(showWindow ? " --show" : "")}");
+            var startup = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
+            if (!CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, bInheritHandles: false, 0, IntPtr.Zero,
+                    Path.GetDirectoryName(ExePath), ref startup, out PROCESS_INFORMATION process))
             {
                 return false;
             }
+            CloseHandle(process.hThread);
+            CloseHandle(process.hProcess);
+            return true;
+        }
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateProcessW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateProcess(string lpApplicationName, StringBuilder lpCommandLine,
+            IntPtr lpProcessAttributes, IntPtr lpThreadAttributes, bool bInheritHandles, uint dwCreationFlags,
+            IntPtr lpEnvironment, string lpCurrentDirectory, ref STARTUPINFO lpStartupInfo,
+            out PROCESS_INFORMATION lpProcessInformation);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct STARTUPINFO
+        {
+            public int cb;
+            public string lpReserved, lpDesktop, lpTitle;
+            public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+            public short wShowWindow, cbReserved2;
+            public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_INFORMATION
+        {
+            public IntPtr hProcess, hThread;
+            public int dwProcessId, dwThreadId;
         }
     }
 }
