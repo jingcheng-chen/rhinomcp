@@ -335,7 +335,10 @@ def test_new_commands():
             "values": [{"target": "slider_a", "value": 4.0, "decimals": 1}],
             "preview_updates": {"enabled": False},
             "preview_policy": {"mode": "only", "targets": ["add"], "scope": ["slider_a", "add"]},
-            "groups": [{"name": "Controls", "targets": ["slider_a"], "color": [180, 220, 255]}],
+            "groups": [
+                {"name": "Controls", "targets": ["slider_a"], "color": [180, 220, 255]},
+                {"name": "Translucent", "targets": ["add"], "color": [180, 220, 255, 120]}
+            ],
             "layout": {"enabled": True, "start_position": [40, 40], "x_spacing": 220, "max_columns": 6},
             "graph_id": "TestGraph",
             "recompute": True,
@@ -982,6 +985,8 @@ def test_invalid_examples():
         ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "layout": {"x_spacing": 0}}, "gh_build_graph bad layout spacing"),
         ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "layout": {"max_columns": 0}}, "gh_build_graph bad layout max_columns"),
         ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "open_canvas": "yes"}, "gh_build_graph open_canvas not boolean"),
+        ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "groups": [{"name": "G", "members": ["add"]}]}, "gh_build_graph group members instead of targets"),
+        ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "groups": [{"name": "G", "color": [1, 2, 3, 4, 5]}]}, "gh_build_graph group color with five values"),
         ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "preview_policy": {"mode": "only"}}, "gh_build_graph preview policy missing targets"),
         ("commands/gh_mutate_graph.json", {"operations": []}, "gh_mutate_graph empty operations"),
         ("commands/gh_mutate_graph.json", {"operations": [{"target": "x"}]}, "gh_mutate_graph op missing op"),
