@@ -121,6 +121,22 @@ the new commands with update advice.
 - The script tools' descriptions no longer claim that a failed script's
   changes are undone. Document changes are one undo step; files, network
   calls and processes a script starts are not reversible (#97).
+- A command that outlives the server's timeout is no longer reported as a
+  plain failure (#88). The plugin finishes a command whether or not the
+  server is still waiting, so an agent that retried a timed-out
+  `create_objects` created everything twice.
+  - The `timeout` error for a command that changes the document or canvas now
+    says the outcome is unknown, that the command has probably completed, and
+    that repeating it blindly can apply the change twice. For a read-only
+    command it says repeating is safe.
+  - `create_objects`, `modify_objects`, `gh_build_graph`, `gh_mutate_graph`,
+    `gh_run_solution`, `gh_expire_solution` and `gh_set_parameter_value` wait
+    at least 60 seconds for the plugin. `RHINO_MCP_TIMEOUT` (default 15) still
+    applies to every command and raises this limit too when set higher.
+  - Plugin: `create_objects` and `modify_objects` redraw the viewports once
+    per call instead of once or twice per item.
+  - The `create_objects` description says that `BOX` is centered on its
+    translation, as `create_object` already did.
 
 ### Documentation
 

@@ -408,7 +408,7 @@ See [SECURITY.md](SECURITY.md) for the full threat model and how to report a vul
 | `RHINO_MCP_ENABLE_RHINOSCRIPT` | `1`         | Set `0` to disable RhinoScript-Python execution.                              |
 | `RHINO_MCP_ENABLE_CSHARP`      | `1`         | Set `0` to disable RhinoCommon C# execution.                                  |
 | `RHINO_MCP_VALIDATE`           | `warn`      | Pre-flight schema validation: `off` / `warn` / `strict`.                      |
-| `RHINO_MCP_TIMEOUT`            | `15.0`      | Socket timeout in seconds.                                                    |
+| `RHINO_MCP_TIMEOUT`            | `15.0`      | Seconds to wait for Rhino's answer. Batch and Grasshopper build/solve tools wait at least 60. |
 | `RHINO_MCP_DEBUG`              | `0`         | Verbose logging.                                                              |
 
 </details>

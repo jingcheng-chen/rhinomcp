@@ -38,26 +38,37 @@ public partial class RhinoMCPFunctions
         int failureCount = 0;
         var errors = new JArray();
 
-        foreach (JObject parameter in objectParameters)
+        // Each item's handler redraws every viewport. Hold redraw for the
+        // batch so it costs one redraw however many items it has (#88).
+        bool redrawWasEnabled = doc.Views.RedrawEnabled;
+        doc.Views.RedrawEnabled = false;
+        try
         {
-            if (parameter.ContainsKey("id") || parameter.ContainsKey("name"))
+            foreach (JObject parameter in objectParameters)
             {
-                try
+                if (parameter.ContainsKey("id") || parameter.ContainsKey("name"))
                 {
-                    ModifyObject(parameter);
-                    successCount++;
-                }
-                catch (Exception ex)
-                {
-                    var identifier = parameter["id"]?.ToString() ?? parameter["name"]?.ToString() ?? "unknown";
-                    errors.Add(new JObject
+                    try
                     {
-                        ["id"] = identifier,
-                        ["error"] = ex.Message
-                    });
-                    failureCount++;
+                        ModifyObject(parameter);
+                        successCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        var identifier = parameter["id"]?.ToString() ?? parameter["name"]?.ToString() ?? "unknown";
+                        errors.Add(new JObject
+                        {
+                            ["id"] = identifier,
+                            ["error"] = ex.Message
+                        });
+                        failureCount++;
+                    }
                 }
             }
+        }
+        finally
+        {
+            doc.Views.RedrawEnabled = redrawWasEnabled;
         }
 
         doc.Views.Redraw();
