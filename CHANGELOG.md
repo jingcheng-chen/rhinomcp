@@ -40,6 +40,14 @@ the new commands with update advice.
 - Version tables: `begin_undo_group`, `end_undo_group` and
   `get_last_change_result` in `COMMANDS_SINCE`.
 
+- Panel entries take `size` (`[width, height]` in canvas units), `draw_paths`
+  and `draw_indices` in `gh_add_component`, `gh_update_component`,
+  `gh_build_graph` and `gh_mutate_graph` (create and update). Before, a Panel
+  always had Grasshopper's default 160 x 100 and no tool could change it (#98).
+  Against a plugin older than 0.5.2 the server refuses the three fields with
+  update advice instead of letting them be dropped; the check now reaches
+  parameters that sit on the entries of a list.
+
 ### Plugin (`rhinomcp` on Yak)
 
 - `begin_undo_group` (`name`, optional `idle_timeout_seconds`, default 120,
@@ -77,6 +85,18 @@ the new commands with update advice.
   Rhino 8.37 for macOS `EndUndoRecord(0)` returns false and leaves the open
   record alone, so this states the documented contract rather than changing
   behaviour.
+
+- A Panel's `size`, `draw_paths` and `draw_indices` can be set when it is
+  created and changed afterwards; resizing keeps its position. On any object
+  that is not a Panel the fields are refused, naming the field and the object.
+  `gh_get_component_info`, `gh_get_canvas_state`, `gh_get_graph` and the
+  add / update results report all three, with the size Grasshopper applied
+  (it enforces its own minimum). A rolled-back `gh_mutate_graph` restores them.
+- Auto-layout (`gh_layout_components` and `layout` in the two graph commands)
+  no longer overlaps objects that are larger than a grid cell: such an object
+  pushes the ones after it right or down. `x_spacing` and `y_spacing` are
+  unchanged as the grid pitch, so a graph whose objects fit keeps the same
+  positions. Two default Panels in one column used to overlap by 10 (#98).
 
 ### Fixed
 

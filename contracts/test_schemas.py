@@ -346,6 +346,18 @@ def test_new_commands():
             "open_canvas": True
         }),
         ("commands/gh_add_component.json", {"component_guid": GUID, "nickname": "ByGuid"}),
+        # Panel size and display options, on every command that creates or updates a Panel.
+        ("commands/gh_add_component.json", {"component_name": "Panel", "size": [300, 60], "draw_paths": False, "draw_indices": True}),
+        ("commands/gh_update_component.json", {"instance_id": GUID, "size": [300.5, 60]}),
+        ("commands/gh_update_component.json", {"nickname": "Notes", "draw_paths": False}),
+        ("commands/gh_update_component.json", {"nickname": "Notes", "draw_indices": False}),
+        ("commands/gh_build_graph.json", {"components": [
+            {"alias": "p", "component_name": "Panel", "content": "hi", "size": [300, 60], "draw_paths": True, "draw_indices": False}
+        ]}),
+        ("commands/gh_mutate_graph.json", {"operations": [
+            {"op": "create", "alias": "p", "component_name": "Panel", "size": [300, 60]},
+            {"op": "update", "target": "p", "size": [200, 40], "draw_paths": False, "draw_indices": False}
+        ]}),
         ("commands/gh_mutate_graph.json", {
             "graph_id": "TestGraph",
             "operations": [
@@ -963,6 +975,17 @@ def test_invalid_examples():
         ("commands/section_profile.json", {"id": "12345678-1234-1234-1234-123456789012", "profile": {"axis": "Z", "count": 200}}, "section_profile profile count too high"),
         ("commands/section_profile.json", {"id": "12345678-1234-1234-1234-123456789012", "plane": {"axis": "Z", "value": 0}, "bogus": 1}, "section_profile unknown field"),
         ("commands/gh_create_document.json", {"template_path": "example.gh"}, "gh_create_document unknown field"),
+        ("commands/gh_add_component.json", {"component_name": "Panel", "size": [300]}, "panel size with one number"),
+        ("commands/gh_add_component.json", {"component_name": "Panel", "size": [300, 0]}, "panel size with a zero"),
+        ("commands/gh_add_component.json", {"component_name": "Panel", "size": [-300, 60]}, "panel size with a negative"),
+        ("commands/gh_add_component.json", {"component_name": "Panel", "size": ["300", "60"]}, "panel size as strings"),
+        ("commands/gh_add_component.json", {"component_name": "Panel", "size": [300, 60, 10]}, "panel size with three numbers"),
+        ("commands/gh_add_component.json", {"component_name": "Panel", "draw_paths": "yes"}, "panel draw_paths not a boolean"),
+        ("commands/gh_update_component.json", {"instance_id": "12345678-1234-1234-1234-123456789012", "size": [300, 0]}, "gh_update_component panel size with a zero"),
+        ("commands/gh_update_component.json", {"instance_id": "12345678-1234-1234-1234-123456789012", "draw_indices": 1}, "gh_update_component draw_indices not a boolean"),
+        ("commands/gh_build_graph.json", {"components": [{"alias": "p", "component_name": "Panel", "size": [300]}]}, "gh_build_graph panel size with one number"),
+        ("commands/gh_build_graph.json", {"components": [{"alias": "p", "component_name": "Panel", "panel_size": [300, 60]}]}, "gh_build_graph unknown panel key"),
+        ("commands/gh_mutate_graph.json", {"operations": [{"op": "update", "target": "p", "size": [0, 60]}]}, "gh_mutate_graph panel size with a zero"),
         ("commands/gh_batch_search_components.json", {"queries": []}, "gh_batch_search_components empty queries"),
         ("commands/gh_get_component_type_info.json", {}, "gh_get_component_type_info missing selector"),
         ("commands/gh_batch_get_component_type_info.json", {"components": []}, "gh_batch_get_component_type_info empty components"),

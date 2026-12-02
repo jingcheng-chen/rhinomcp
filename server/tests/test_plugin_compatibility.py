@@ -414,6 +414,81 @@ class TestVersionSkew:
         assert "Package Manager" in result["update_advice"]
 
 
+class TestPanelOptionsOnOlderPlugins:
+    """size / draw_paths / draw_indices are new in 0.5.2. An older plugin would
+    build the Panel and drop them, so the server refuses them first. In the two
+    graph commands they sit on list entries, which the check has to reach."""
+
+    GH = [
+        {"name": name, "read_only": False}
+        for name in (
+            "gh_add_component",
+            "gh_update_component",
+            "gh_build_graph",
+            "gh_mutate_graph",
+        )
+    ]
+    PANEL = {"alias": "p", "component_name": "Panel"}
+    SLIDER = {"alias": "s", "component_name": "Number Slider"}
+
+    @pytest.mark.parametrize(
+        "command, params, name",
+        [
+            ("gh_add_component", {"component_name": "Panel", "size": [300, 60]}, "size"),
+            ("gh_add_component", {"component_name": "Panel", "draw_paths": False}, "draw_paths"),
+            ("gh_update_component", {"nickname": "Notes", "draw_indices": False}, "draw_indices"),
+            (
+                "gh_build_graph",
+                {"components": [SLIDER, {**PANEL, "size": [300, 60]}]},
+                "components.size",
+            ),
+            (
+                "gh_build_graph",
+                {"components": [{**PANEL, "draw_indices": False}]},
+                "components.draw_indices",
+            ),
+            (
+                "gh_mutate_graph",
+                {"operations": [{"op": "update", "target": "p", "draw_paths": False}]},
+                "operations.draw_paths",
+            ),
+        ],
+    )
+    @patch("socket.socket")
+    def test_refused_before_the_send(self, mock_socket_class, command, params, name):
+        conn, mock_sock = connected(mock_socket_class, capabilities(self.GH, "0.5.1"))
+
+        with pytest.raises(Exception) as info:
+            conn.send_command(command, params)
+
+        assert info.value.code == "unsupported"
+        assert f"'{command}' parameter '{name}' needs plugin 0.5.2" in str(info.value)
+        assert "Package Manager" in str(info.value)
+        assert sent_types(mock_sock) == ["describe_capabilities"]
+
+    @patch("socket.socket")
+    def test_sent_to_a_plugin_that_knows_them(self, mock_socket_class):
+        conn, mock_sock = connected(
+            mock_socket_class, capabilities(self.GH, "0.5.2") + success(DONE)
+        )
+
+        conn.send_command(
+            "gh_build_graph", {"components": [{**self.PANEL, "size": [300, 60]}]}
+        )
+
+        assert sent_types(mock_sock) == ["describe_capabilities", "gh_build_graph"]
+
+    @patch("socket.socket")
+    def test_a_graph_without_them_still_reaches_an_older_plugin(self, mock_socket_class):
+        conn, mock_sock = connected(
+            mock_socket_class, capabilities(self.GH, "0.5.1") + success(DONE)
+        )
+
+        conn.send_command("gh_build_graph", {"components": [self.SLIDER, self.PANEL]})
+
+        assert sent_types(mock_sock) == ["describe_capabilities", "gh_build_graph"]
+
+
 @pytest.mark.parametrize(
     "text, expected",
     [

@@ -95,7 +95,7 @@ public partial class RhinoMCPFunctions
         RunGrasshopperSolution(doc, false);
         RedrawGrasshopperCanvas(position);
 
-        return new JObject
+        var added = new JObject
         {
             ["instance_id"] = obj.InstanceGuid.ToString(),
             ["name"] = obj.Name,
@@ -105,6 +105,11 @@ public partial class RhinoMCPFunctions
             ["position"] = new JArray { position.X, position.Y },
             ["message"] = $"Added component '{obj.Name}' to canvas"
         };
+        if (obj is GH_Panel addedPanel)
+        {
+            AddPanelDisplayState(added, addedPanel);
+        }
+        return added;
     }
 
     [McpCommand("gh_layout_components")]
@@ -175,6 +180,9 @@ public partial class RhinoMCPFunctions
         var doc = GetActiveGrasshopperDocument();
         var obj = FindGhObject(doc, parameters);
 
+        // First, so a refused Panel option leaves the rest of the update undone.
+        ApplyPanelOptions(obj, parameters);
+
         if (parameters["new_nickname"] != null)
         {
             obj.NickName = parameters["new_nickname"]!.ToString();
@@ -200,7 +208,7 @@ public partial class RhinoMCPFunctions
         obj.ExpireSolution(false);
         RunGrasshopperSolution(doc, false);
 
-        return new JObject
+        var updated = new JObject
         {
             ["instance_id"] = obj.InstanceGuid.ToString(),
             ["name"] = obj.Name,
@@ -208,6 +216,11 @@ public partial class RhinoMCPFunctions
             ["position"] = PivotToJson(obj),
             ["message"] = $"Updated component '{obj.NickName}'"
         };
+        if (obj is GH_Panel updatedPanel)
+        {
+            AddPanelDisplayState(updated, updatedPanel);
+        }
+        return updated;
     }
 
     [McpCommand("gh_clear_canvas")]
@@ -304,6 +317,7 @@ public partial class RhinoMCPFunctions
         {
             result["special_type"] = "panel";
             result["content"] = panel.UserText;
+            AddPanelDisplayState(result, panel);
             return;
         }
 
@@ -408,6 +422,9 @@ public partial class RhinoMCPFunctions
         }
 
         int edgeCount = incoming.Values.Sum(list => list.Count);
+        // Grid positions first; PlaceWithoutOverlap then makes room for any
+        // object too large for its cell.
+        var placements = new List<(IGH_DocumentObject Obj, int Column, PointF Target)>();
         var ordered = objects
             .OrderBy(o => PivotToJson(o)[0]?.ToObject<double>() ?? 0)
             .ThenBy(o => PivotToJson(o)[1]?.ToObject<double>() ?? 0)
@@ -423,9 +440,10 @@ public partial class RhinoMCPFunctions
             {
                 int column = maxColumns > 0 ? i % maxColumns : i / rows;
                 int row = maxColumns > 0 ? i / maxColumns : i % rows;
-                SetGrasshopperObjectPosition(
+                placements.Add((
                     ordered[i],
-                    new PointF(start.X + column * xSpacing, start.Y + row * ySpacing));
+                    column,
+                    new PointF(start.X + column * xSpacing, start.Y + row * ySpacing)));
             }
         }
         else
@@ -481,13 +499,16 @@ public partial class RhinoMCPFunctions
                 int row = 0;
                 foreach (var obj in group)
                 {
-                    SetGrasshopperObjectPosition(
+                    placements.Add((
                         obj,
-                        new PointF(start.X + column * xSpacing, start.Y + (rowOffset + row) * ySpacing));
+                        column,
+                        new PointF(start.X + column * xSpacing, start.Y + (rowOffset + row) * ySpacing)));
                     row++;
                 }
             }
         }
+
+        PlaceWithoutOverlap(placements);
 
         var positions = new JArray(objects.Select(o => new JObject
         {
@@ -509,6 +530,77 @@ public partial class RhinoMCPFunctions
             ["style"] = style,
             ["positions"] = positions
         };
+    }
+
+    // Clear space kept between two laid-out objects that would otherwise touch.
+    private const float LayoutGapX = 30f;
+    private const float LayoutGapY = 10f;
+
+    /// <summary>
+    /// Put each object at its grid position, moved right or down only as far as
+    /// needed to clear the object before it. An object that fits its cell keeps
+    /// the grid position, so x_spacing and y_spacing act as a minimum pitch.
+    /// </summary>
+    private static void PlaceWithoutOverlap(List<(IGH_DocumentObject Obj, int Column, PointF Target)> placements)
+    {
+        var measured = placements
+            .Select(p => (p.Obj, p.Column, p.Target, Extent: MeasureLayoutExtent(p.Obj)))
+            .ToList();
+
+        float previousRight = float.NegativeInfinity;
+        foreach (var column in measured.GroupBy(m => m.Column).OrderBy(g => g.Key))
+        {
+            float targetX = column.Min(m => m.Target.X);
+            float x = Math.Max(targetX, previousRight + LayoutGapX + column.Max(m => m.Extent.Left));
+            float shift = x - targetX;
+
+            float previousBottom = float.NegativeInfinity;
+            foreach (var item in column.OrderBy(m => m.Target.Y))
+            {
+                float y = Math.Max(item.Target.Y, previousBottom + LayoutGapY + item.Extent.Top);
+                SetGrasshopperObjectPosition(item.Obj, new PointF(item.Target.X + shift, y));
+                previousBottom = y + item.Extent.Bottom;
+            }
+            previousRight = x + column.Max(m => m.Extent.Right);
+        }
+    }
+
+    /// <summary>
+    /// How far an object reaches from its pivot in each direction. Zero on every
+    /// side when it cannot be measured, which gives the plain grid position.
+    /// </summary>
+    private static (float Left, float Top, float Right, float Bottom) MeasureLayoutExtent(IGH_DocumentObject obj)
+    {
+        // A group has no size of its own: it wraps whatever its members cover.
+        if (obj is GH_Group)
+        {
+            return default;
+        }
+
+        try
+        {
+            if (obj.Attributes == null)
+            {
+                obj.CreateAttributes();
+            }
+            obj.Attributes.ExpireLayout();
+            obj.Attributes.PerformLayout();
+            var bounds = obj.Attributes.Bounds;
+            var pivot = obj.Attributes.Pivot;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                return default;
+            }
+            return (
+                Math.Max(0, pivot.X - bounds.Left),
+                Math.Max(0, pivot.Y - bounds.Top),
+                Math.Max(0, bounds.Right - pivot.X),
+                Math.Max(0, bounds.Bottom - pivot.Y));
+        }
+        catch (Exception)
+        {
+            return default;
+        }
     }
 
     private static void SetGrasshopperObjectPosition(IGH_DocumentObject obj, PointF position)
@@ -545,6 +637,7 @@ public partial class RhinoMCPFunctions
         if (obj != null)
         {
             ApplyInitialValue(obj, parameters);
+            ApplyPanelOptions(obj, parameters);
             return obj;
         }
 
@@ -565,6 +658,7 @@ public partial class RhinoMCPFunctions
         }
         InitializeSpecialComponent(obj, parameters);
         ApplyInitialValue(obj, parameters);
+        ApplyPanelOptions(obj, parameters);
         return obj;
     }
 

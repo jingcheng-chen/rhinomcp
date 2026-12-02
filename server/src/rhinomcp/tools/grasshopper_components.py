@@ -77,11 +77,18 @@ def gh_add_component(
     decimals: Optional[int] = None,
     content: Optional[str] = None,
     text: Optional[str] = None,
+    size: Optional[List[float]] = None,
+    draw_paths: Optional[bool] = None,
+    draw_indices: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Add a Grasshopper component to the active canvas.
 
     Provide component_name or component_guid. If both are supplied, the GUID is
     resolved first to avoid ambiguous names.
+
+    A Panel also takes size ([width, height] in canvas units; the default is
+    160 x 100), draw_paths and draw_indices. They are refused on any other
+    object. The result reports the size Grasshopper applied.
     """
     params: Dict[str, Any] = {}
     if component_name:
@@ -104,6 +111,12 @@ def gh_add_component(
         params["content"] = content
     if text is not None:
         params["text"] = text
+    if size is not None:
+        params["size"] = size
+    if draw_paths is not None:
+        params["draw_paths"] = draw_paths
+    if draw_indices is not None:
+        params["draw_indices"] = draw_indices
     return send_grasshopper_command("gh_add_component", params)
 
 
@@ -125,7 +138,12 @@ def gh_layout_components(
     start_position: Optional[List[float]] = None,
     recompute: bool = False,
 ) -> Dict[str, Any]:
-    """Lay out Grasshopper canvas objects using wires as a left-to-right graph."""
+    """Lay out Grasshopper canvas objects using wires as a left-to-right graph.
+
+    x_spacing and y_spacing are the grid pitch. An object too large for its
+    cell, such as a Panel taller than y_spacing, pushes the objects after it
+    further along, so laid-out objects do not overlap.
+    """
     params: Dict[str, Any] = {
         "include_groups": include_groups,
         "x_spacing": x_spacing,
@@ -179,8 +197,16 @@ def gh_update_component(
     position: Optional[List[float]] = None,
     enabled: Optional[bool] = None,
     preview: Optional[bool] = None,
+    size: Optional[List[float]] = None,
+    draw_paths: Optional[bool] = None,
+    draw_indices: Optional[bool] = None,
 ) -> Dict[str, Any]:
-    """Update basic Grasshopper object metadata, position, enabled state, or preview state."""
+    """Update basic Grasshopper object metadata, position, enabled state, or preview state.
+
+    On a Panel, size ([width, height] in canvas units), draw_paths and
+    draw_indices change how it is shown; resizing keeps its position. They are
+    refused on any other object.
+    """
     params: Dict[str, Any] = {}
     if instance_id:
         params["instance_id"] = instance_id
@@ -194,6 +220,12 @@ def gh_update_component(
         params["enabled"] = enabled
     if preview is not None:
         params["preview"] = preview
+    if size is not None:
+        params["size"] = size
+    if draw_paths is not None:
+        params["draw_paths"] = draw_paths
+    if draw_indices is not None:
+        params["draw_indices"] = draw_indices
     return send_grasshopper_command("gh_update_component", params)
 
 

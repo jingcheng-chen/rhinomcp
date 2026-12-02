@@ -60,6 +60,10 @@ def gh_mutate_graph(
 
     Use layout={"enabled": True, "targets": ["source-guid", "flatten", "target-guid"], "max_columns": 4}
     to keep the edited area readable.
+
+    A create or update operation on a Panel also takes size ([width, height]
+    in canvas units), draw_paths and draw_indices; resizing keeps the Panel's
+    position. They are refused on any other object.
     """
     params: Dict[str, Any] = {
         "operations": operations,
