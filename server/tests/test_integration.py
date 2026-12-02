@@ -1647,12 +1647,97 @@ class TestCodedErrors:
             assert str(info.value) == (
                 "timeout: Timeout waiting for Rhino response to "
                 "'get_document_summary'.\n"
-                "Rhino may still be busy: check the document before retrying, "
-                "or split the request into smaller steps."
+                "Rhino may still be busy with an earlier command. This command "
+                "only reads, so repeating it is safe."
             )
             assert conn.sock is None
         finally:
             slow.stop()
+
+    BOXES = {
+        "object_0": {
+            "type": "BOX",
+            "params": {"width": 1, "length": 1, "height": 1},
+        }
+    }
+
+    def test_a_timed_out_change_says_it_may_have_completed(self, monkeypatch):
+        # Issue #88: the server stops waiting, Rhino does not stop working. A
+        # retry that takes the timeout for a failure runs the change twice.
+        import rhinomcp.server as srv
+
+        slow = MockRhinoServer(port=19992)
+        slow.start()
+        try:
+            conn = srv.RhinoConnection(host="127.0.0.1", port=19992)
+            conn.send_command("get_context")
+            slow.response_delay = 0.5
+            monkeypatch.setattr(srv, "RHINO_TIMEOUT", 0.1)
+            with pytest.raises(Exception) as info:
+                conn.send_command("create_object", self.BOXES["object_0"])
+            assert info.value.code == "timeout"
+            assert str(info.value) == (
+                "timeout: Timeout waiting for Rhino response to 'create_object'.\n"
+                "The outcome is unknown, not a failure: Rhino keeps running a "
+                "command after the server stops waiting, so 'create_object' has "
+                "probably completed or will. Inspect the document or canvas "
+                "before deciding what to do; repeating the command blindly can "
+                "apply the change twice."
+            )
+            assert conn.sock is None
+            time.sleep(0.6)
+            # The change the server reported as timed out is in the document.
+            assert slow.received_commands.count("create_object") == 1
+        finally:
+            slow.stop()
+
+    def test_long_running_commands_wait_longer_than_the_default(self, monkeypatch):
+        import rhinomcp.server as srv
+
+        slow = MockRhinoServer(port=19991)
+        slow.start()
+        try:
+            conn = srv.RhinoConnection(host="127.0.0.1", port=19991)
+            conn.send_command("get_context")
+            slow.response_delay = 0.5
+            monkeypatch.setattr(srv, "RHINO_TIMEOUT", 0.1)
+            monkeypatch.setattr(srv, "LONG_RUNNING_TIMEOUT", 5.0)
+
+            created = conn.send_command("create_objects", self.BOXES)
+            assert created["success_count"] == 1
+
+            with pytest.raises(Exception) as info:
+                conn.send_command("get_context")
+            assert info.value.code == "timeout"
+        finally:
+            slow.stop()
+
+    def test_response_timeout_per_command(self, monkeypatch):
+        import rhinomcp.server as srv
+
+        assert srv.LONG_RUNNING_TIMEOUT == 60.0
+        for command in (
+            "create_objects",
+            "modify_objects",
+            "gh_build_graph",
+            "gh_mutate_graph",
+            "gh_run_solution",
+        ):
+            assert command in srv.LONG_RUNNING_COMMANDS
+
+        monkeypatch.setattr(srv, "RHINO_TIMEOUT", 15.0)
+        assert srv.response_timeout("create_object") == 15.0
+        assert srv.response_timeout("gh_build_graph") == 60.0
+
+        # RHINO_MCP_TIMEOUT raises the limit for every command...
+        monkeypatch.setattr(srv, "RHINO_TIMEOUT", 300.0)
+        assert srv.response_timeout("create_object") == 300.0
+        assert srv.response_timeout("gh_build_graph") == 300.0
+
+        # ...and never shortens a long-running command below its own default.
+        monkeypatch.setattr(srv, "RHINO_TIMEOUT", 5.0)
+        assert srv.response_timeout("create_object") == 5.0
+        assert srv.response_timeout("gh_build_graph") == 60.0
 
     @pytest.mark.asyncio
     async def test_swallowing_wrapper_now_raises_uncoded_error(

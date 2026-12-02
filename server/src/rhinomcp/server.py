@@ -38,6 +38,21 @@ if RHINO_HOST not in ("127.0.0.1", "::1", "localhost") and not RHINO_ALLOW_REMOT
         "set RHINO_MCP_ALLOW_REMOTE=1 to acknowledge the risk and proceed."
     )
 RHINO_TIMEOUT = float(os.getenv("RHINO_MCP_TIMEOUT", "15.0"))
+# Commands whose work grows with their input (a batch of objects, a Grasshopper
+# solve) get at least this long. Giving up early buys nothing: Rhino finishes
+# the command anyway, and the client is told a completed change failed (#88).
+LONG_RUNNING_TIMEOUT = 60.0
+LONG_RUNNING_COMMANDS = frozenset(
+    {
+        "create_objects",
+        "modify_objects",
+        "gh_build_graph",
+        "gh_mutate_graph",
+        "gh_run_solution",
+        "gh_expire_solution",
+        "gh_set_parameter_value",
+    }
+)
 # Opt-in perception: when enabled, every mutating command carries an
 # `include_delta` flag on the envelope, and the plugin attaches a `_delta` block
 # (created_ids / deleted_ids / count_before / count_after) to the result so a
@@ -253,6 +268,37 @@ def unsupported_command_message(command_type: str, plugin_version: str, since) -
     )
 
 
+def response_timeout(command_type: str) -> float:
+    """Seconds to wait for the plugin's answer to this command.
+
+    RHINO_MCP_TIMEOUT applies to every command; a long-running command never
+    gets less than LONG_RUNNING_TIMEOUT.
+    """
+    if command_type in LONG_RUNNING_COMMANDS:
+        return max(RHINO_TIMEOUT, LONG_RUNNING_TIMEOUT)
+    return RHINO_TIMEOUT
+
+
+def timeout_guidance(command_type: str) -> str:
+    """What a client should do after the server stopped waiting for a command.
+
+    The plugin runs every command to the end whether or not anyone is still
+    listening, so for a command that changes something a timeout says nothing
+    about the outcome.
+    """
+    if command_type in READONLY_RETRY_COMMANDS:
+        return (
+            "Rhino may still be busy with an earlier command. This command "
+            "only reads, so repeating it is safe."
+        )
+    return (
+        "The outcome is unknown, not a failure: Rhino keeps running a command "
+        f"after the server stops waiting, so '{command_type}' has probably "
+        "completed or will. Inspect the document or canvas before deciding "
+        "what to do; repeating the command blindly can apply the change twice."
+    )
+
+
 ERROR_CODES = (
     "invalid_argument",
     "not_found",
@@ -410,9 +456,10 @@ class RhinoConnection:
         message boundaries are never guessed: back-to-back responses can't
         bleed into one read, and a frame split across TCP segments is simply
         read until complete.
-        """
-        sock.settimeout(RHINO_TIMEOUT)
 
+        The caller sets the socket timeout: how long to wait depends on the
+        command (see response_timeout).
+        """
         header = self._recv_exact(sock, FRAME_HEADER_SIZE, buffer_size)
         if header.startswith(b"{"):
             # Bare JSON where a header should be: the installed plugin
@@ -657,7 +704,8 @@ class RhinoConnection:
             logger.debug("Command sent, waiting for response...")
 
             # Set a timeout for receiving
-            self.sock.settimeout(RHINO_TIMEOUT)
+            timeout = response_timeout(command_type)
+            self.sock.settimeout(timeout)
 
             # Receive the response using the improved receive_full_response method
             response_data = self.receive_full_response(self.sock)
@@ -753,8 +801,7 @@ class RhinoConnection:
             raise RhinoError(
                 f"Timeout waiting for Rhino response to '{command_type}'.",
                 "timeout",
-                "Rhino may still be busy: check the document before retrying, "
-                "or split the request into smaller steps.",
+                timeout_guidance(command_type),
             )
         except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
             logger.error(f"Socket connection error: {str(e)}")

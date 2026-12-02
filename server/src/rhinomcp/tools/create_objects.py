@@ -29,6 +29,16 @@ def create_objects(ctx: Context, objects: List[Dict[str, Any]]) -> str:
     - rotation: Optional [x, y, z] rotation in radians
     - scale: Optional [x, y, z] scale factors
 
+    Placement: BOX is centered on its translation, not standing on it. Its
+    bounds are translation -/+ [width/2, length/2, height/2], so a box that
+    should sit on the ground plane needs translation z = height/2. For a box
+    whose minimum corner is [x, y, z], pass
+    translation=[x+width/2, y+length/2, z+height/2]. See create_object() for
+    how the other types are positioned.
+
+    A large batch can take a while. If this tool reports a timeout, the objects
+    have probably been created anyway: inspect the document before repeating it.
+
     Returns:
     A message indicating the created objects.
 

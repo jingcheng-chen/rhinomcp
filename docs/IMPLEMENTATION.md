@@ -381,7 +381,7 @@ Main file: `server/src/rhinomcp/server.py`
 | `RHINO_MCP_HOST`         | `127.0.0.1`       | TCP host. Non-loopback hosts are refused unless explicitly allowed.         |
 | `RHINO_MCP_PORT`         | `1999`            | TCP port.                                                                   |
 | `RHINO_MCP_ALLOW_REMOTE` | unset             | Set to `1` only if accepting unauthenticated remote command execution risk. |
-| `RHINO_MCP_TIMEOUT`      | `15.0`            | Socket timeout in seconds.                                                  |
+| `RHINO_MCP_TIMEOUT`      | `15.0`            | Seconds to wait for Rhino's answer. Commands in `LONG_RUNNING_COMMANDS` (batches, Grasshopper build/solve) wait at least 60. |
 | `RHINO_MCP_PERCEPTION`   | unset             | Set truthy to attach `_delta` (what changed) and `_health` (validity of created geometry) blocks to mutating-command results. |
 | `RHINO_MCP_DEBUG`        | unset             | Enables verbose logging when truthy.                                        |
 | `RHINO_MCP_LOG_LEVEL`    | `INFO` or `DEBUG` | Explicit Python logging level.                                              |
