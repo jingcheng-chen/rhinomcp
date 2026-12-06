@@ -755,8 +755,8 @@ class MockRhinoServer:
         selected = [i for i in self.selected_ids if i in self.objects]
         bbox = self._scene_bounding_box()
         return {
-            "document_name": "mock.3dm",
-            "document_path": "/mock/mock.3dm",
+            "document_name": self.document_name,
+            "document_path": f"/mock/{self.document_name}" if self.document_name else None,
             "units": "Millimeters",
             "absolute_tolerance": 0.001,
             "angle_tolerance": 1.0,
