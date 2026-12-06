@@ -42,6 +42,7 @@
             "begin_undo_group",
             "end_undo_group",
             "get_last_change_result",
+            "save_document_copy",
             "boolean_union",
             "boolean_difference",
             "boolean_intersection",

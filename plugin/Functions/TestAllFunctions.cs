@@ -701,6 +701,114 @@ public partial class RhinoMCPFunctions
             }
         }
 
+        // Test: save_document_copy writes a verified .3dm copy and leaves the
+        // document as it was: same path, name, modified flag and selection.
+        {
+            string saveDir = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(), "mcptest-save-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                System.IO.Directory.CreateDirectory(saveDir);
+                string savePath = System.IO.Path.Combine(saveDir, "copy.3dm");
+
+                void ExpectRefusal(JObject request, string code, string what)
+                {
+                    try
+                    {
+                        SaveDocumentCopy(request);
+                    }
+                    catch (McpException e) when (e.Code == code && !string.IsNullOrEmpty(e.Guidance))
+                    {
+                        return;
+                    }
+                    throw new Exception($"{what} should be refused with {code} and guidance");
+                }
+
+                string SelectionNow() => string.Join(",", System.Linq.Enumerable.OrderBy(
+                    System.Linq.Enumerable.Select(doc.Objects.GetSelectedObjects(false, false), o => o.Id.ToString()),
+                    id => id, StringComparer.Ordinal));
+
+                string pathBefore = doc.Path;
+                string nameBefore = doc.Name;
+                bool modifiedBefore = doc.Modified;
+                string selectionBefore = SelectionNow();
+                // The archive holds hidden objects too, which the default enumerator skips.
+                int documentCount = System.Linq.Enumerable.Count(doc.Objects.GetObjectList(
+                    new Rhino.DocObjects.ObjectEnumeratorSettings { HiddenObjects = true }));
+
+                var saved = SaveDocumentCopy(new JObject { ["path"] = savePath });
+                if (saved["path"]?.ToString() != System.IO.Path.GetFullPath(savePath) || (bool)saved["overwritten"])
+                    throw new Exception($"first save should report the resolved path and overwritten=false: {saved}");
+                if (!System.IO.File.Exists(savePath) || (long)saved["file_size_bytes"] != new System.IO.FileInfo(savePath).Length)
+                    throw new Exception("the saved file is missing or file_size_bytes is not its size");
+                if ((int)saved["archive"]["object_count"] != documentCount)
+                    throw new Exception($"archive object_count {saved["archive"]["object_count"]} != document object_count {documentCount}");
+                int typeSum = 0;
+                foreach (var kv in (JObject)saved["archive"]["counts_by_type"]) typeSum += (int)kv.Value;
+                if (typeSum != documentCount)
+                    throw new Exception($"counts_by_type sums to {typeSum}, expected {documentCount}");
+                if (saved["archive"]["units"]?.ToString() != doc.ModelUnitSystem.ToString())
+                    throw new Exception($"archive units {saved["archive"]["units"]} != document units {doc.ModelUnitSystem}");
+                if ((int)saved["archive"]["file_version"] != RhinoApp.ExeVersion)
+                    throw new Exception($"archive file_version {saved["archive"]["file_version"]} != Rhino {RhinoApp.ExeVersion}");
+                var validity = saved["geometry_validity"];
+                if ((int)validity["valid_count"] + (int)validity["invalid_count"] != documentCount
+                    || ((JArray)validity["invalid_object_ids"]).Count != Math.Min((int)validity["invalid_count"], SaveCopyInvalidIdCap))
+                    throw new Exception($"geometry_validity does not add up: {validity}");
+
+                byte[] firstBytes = System.IO.File.ReadAllBytes(savePath);
+                ExpectRefusal(new JObject { ["path"] = savePath }, McpException.InvalidArgument, "a repeat save without overwrite");
+                ExpectRefusal(new JObject { ["path"] = savePath, ["overwrite"] = false }, McpException.InvalidArgument, "a repeat save with overwrite=false");
+                if (!System.Linq.Enumerable.SequenceEqual(firstBytes, System.IO.File.ReadAllBytes(savePath)))
+                    throw new Exception("a refused save changed the existing file");
+
+                var replaced = SaveDocumentCopy(new JObject { ["path"] = savePath, ["overwrite"] = true });
+                if (!(bool)replaced["overwritten"] || (int)replaced["archive"]["object_count"] != documentCount)
+                    throw new Exception($"overwrite should replace the file and report overwritten=true: {replaced}");
+
+                ExpectRefusal(new JObject { ["path"] = System.IO.Path.Combine(saveDir, "missing", "copy.3dm") },
+                    McpException.NotFound, "a missing folder");
+                ExpectRefusal(new JObject { ["path"] = System.IO.Path.Combine(saveDir, "copy.obj") },
+                    McpException.InvalidArgument, "a path that does not end in .3dm");
+                ExpectRefusal(new JObject { ["path"] = "copy.3dm" }, McpException.InvalidArgument, "a relative path");
+                ExpectRefusal(new JObject { ["path"] = "~/copy.3dm" }, McpException.InvalidArgument, "a ~ path");
+                ExpectRefusal(new JObject(), McpException.InvalidArgument, "a missing path");
+                string folderNamedLikeAFile = System.IO.Path.Combine(saveDir, "folder.3dm");
+                System.IO.Directory.CreateDirectory(folderNamedLikeAFile);
+                ExpectRefusal(new JObject { ["path"] = folderNamedLikeAFile, ["overwrite"] = true },
+                    McpException.InvalidArgument, "a destination that is a folder");
+                System.IO.Directory.Delete(folderNamedLikeAFile);
+
+                string[] left = System.IO.Directory.GetFileSystemEntries(saveDir);
+                if (left.Length != 1 || left[0] != savePath)
+                    throw new Exception("save_document_copy left more than the saved file behind: " + string.Join(", ", left));
+
+                if (doc.Path != pathBefore || doc.Name != nameBefore || doc.Modified != modifiedBefore)
+                    throw new Exception($"the document changed identity: path '{pathBefore}' -> '{doc.Path}', name '{nameBefore}' -> '{doc.Name}', modified {modifiedBefore} -> {doc.Modified}");
+                if (SelectionNow() != selectionBefore)
+                    throw new Exception("save_document_copy changed the selection");
+
+                results["save_document_copy"] = new JObject
+                {
+                    ["status"] = "pass",
+                    ["object_count"] = documentCount,
+                    ["file_size_bytes"] = saved["file_size_bytes"]
+                };
+            }
+            catch (Exception e)
+            {
+                results["save_document_copy"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+            }
+            finally
+            {
+                try
+                {
+                    if (System.IO.Directory.Exists(saveDir)) System.IO.Directory.Delete(saveDir, true);
+                }
+                catch (System.IO.IOException) { }
+            }
+        }
+
         // Test 19: DeleteObject
         try
         {

@@ -381,7 +381,7 @@ Main file: `server/src/rhinomcp/server.py`
 | `RHINO_MCP_HOST`         | `127.0.0.1`       | TCP host. Non-loopback hosts are refused unless explicitly allowed.         |
 | `RHINO_MCP_PORT`         | `1999`            | TCP port.                                                                   |
 | `RHINO_MCP_ALLOW_REMOTE` | unset             | Set to `1` only if accepting unauthenticated remote command execution risk. |
-| `RHINO_MCP_TIMEOUT`      | `15.0`            | Seconds to wait for Rhino's answer. Commands in `LONG_RUNNING_COMMANDS` (batches, Grasshopper build/solve) wait at least 60. |
+| `RHINO_MCP_TIMEOUT`      | `15.0`            | Seconds to wait for Rhino's answer. Commands in `LONG_RUNNING_COMMANDS` (batches, Grasshopper build/solve, saving a copy) wait at least 60. |
 | `RHINO_MCP_PERCEPTION`   | unset             | Set truthy to attach `_delta` (what changed) and `_health` (validity of created geometry) blocks to mutating-command results. |
 | `RHINO_MCP_DEBUG`        | unset             | Enables verbose logging when truthy.                                        |
 | `RHINO_MCP_LOG_LEVEL`    | `INFO` or `DEBUG` | Explicit Python logging level.                                              |
@@ -477,8 +477,8 @@ To add a command, the implementation must stay in sync across:
 
 ## Command Surface
 
-`contracts/protocol.json` defines 60 command types: 35 Rhino
-commands and 25 Grasshopper commands.
+`contracts/protocol.json` defines 72 command types: 45 Rhino
+commands and 27 Grasshopper commands.
 
 ### Rhino Commands
 
@@ -492,6 +492,7 @@ commands and 25 Grasshopper commands.
 | Scripting and commands        | `run_command`, `get_commands`, `describe_capabilities`, `execute_rhinoscript_python_code`, `execute_rhinocommon_csharp_code`                          |
 | Undo                          | `undo`, `redo`, `begin_undo_group`, `end_undo_group`                                                                                                  |
 | Recovery after a timeout      | `get_last_change_result`                                                                                                                              |
+| File delivery                 | `save_document_copy`                                                                                                                                  |
 | Booleans                      | `boolean_union`, `boolean_difference`, `boolean_intersection`                                                                                         |
 | Curves and generated geometry | `loft`, `extrude_curve`, `sweep1`, `offset_curve`, `pipe`, `project_curve`, `intersect_curves`, `split_curve`                                         |
 

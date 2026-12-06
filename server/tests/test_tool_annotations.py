@@ -34,6 +34,8 @@ DESTRUCTIVE = {
     "gh_clear_canvas",
     "gh_clear_graph",
     "gh_delete_component",
+    # With overwrite it replaces a file on the Rhino host.
+    "save_document_copy",
 }
 
 

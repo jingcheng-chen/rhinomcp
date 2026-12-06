@@ -53,9 +53,15 @@ LONG_RUNNING_COMMANDS = frozenset(
         "gh_set_parameter_value",
         # Reads, but queues behind the change it is asked about.
         "get_last_change_result",
+        # Writes and reads back the whole document.
+        "save_document_copy",
     }
 )
 RECOVERY_COMMAND = "get_last_change_result"
+# Writes a file but leaves the document alone, so the plugin does not keep its
+# answer as a last change result. It is also absent from READONLY_RETRY_COMMANDS:
+# a retried save without overwrite would be refused by its own first file.
+SAVE_COPY_COMMAND = "save_document_copy"
 # Opt-in perception: when enabled, every mutating command carries an
 # `include_delta` flag on the envelope, and the plugin attaches a `_delta` block
 # (created_ids / deleted_ids / count_before / count_after) to the result so a
@@ -223,6 +229,7 @@ COMMANDS_SINCE: Dict[str, str] = {
     "begin_undo_group": "0.5.2",
     "end_undo_group": "0.5.2",
     "get_last_change_result": "0.5.2",
+    "save_document_copy": "0.5.3",
 }
 PLUGIN_UPDATE_ADVICE = (
     "Update rhinomcp in Rhino's Package Manager (Tools > Package Manager > "
@@ -324,6 +331,15 @@ def timeout_guidance(command_type: str, can_recover: bool = False) -> str:
         return (
             "Rhino may still be busy with an earlier command. This command "
             "only reads, so repeating it is safe."
+        )
+    if command_type == SAVE_COPY_COMMAND:
+        return (
+            "The outcome is unknown, not a failure: Rhino keeps writing after "
+            "the server stops waiting. A save does not change the document, so "
+            "get_last_change_result does not report it. Repeat the same call "
+            "without overwrite: it never replaces a file, and a refusal because "
+            "the file exists means the first call most likely wrote it. Save "
+            "to a new path if you need the verified result."
         )
     outcome = (
         "The outcome is unknown, not a failure: Rhino keeps running a command "

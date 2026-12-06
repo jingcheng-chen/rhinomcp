@@ -3214,3 +3214,299 @@ class TestLastChangeResult:
             "The earlier change is still running in Rhino, and this call waits "
             "for it. Call get_last_change_result again; do not repeat the change."
         )
+
+
+class TestSaveDocumentCopy:
+    """save_document_copy writes a verified .3dm copy to a path on the Rhino
+    host and never replaces a file unless asked to (#111)."""
+
+    PORT = 19987
+    BOX = {"type": "BOX", "params": {"width": 1, "length": 1, "height": 1}}
+
+    @pytest.fixture
+    def rhino(self):
+        server = MockRhinoServer(port=self.PORT, plugin_version="0.5.3")
+        server.start()
+        time.sleep(0.1)
+        yield server
+        server.stop()
+
+    @pytest.fixture
+    def save(self, rhino, monkeypatch):
+        """The tool, talking to the mock plugin over a real socket."""
+        import rhinomcp.server as srv
+        import rhinomcp.tools.save_document_copy as mod
+
+        conn = srv.RhinoConnection(host="127.0.0.1", port=self.PORT)
+        monkeypatch.setattr(mod, "get_rhino_connection", lambda: conn)
+        yield lambda **arguments: mod.save_document_copy(ctx=None, **arguments)
+        conn.disconnect()
+
+    def _three_objects(self, rhino):
+        for kind in ("BREP", "SURFACE", "CURVE"):
+            created = rhino._create_object({"type": "BOX", "name": kind})
+            rhino.objects[created["id"]]["type"] = kind
+
+    def test_it_saves_the_document_and_reports_what_the_file_holds(
+        self, rhino, save, tmp_path
+    ):
+        from rhinomcp.validation import validate_response
+
+        self._three_objects(rhino)
+        target = tmp_path / "bracket.3dm"
+
+        result = save(path=str(target))
+
+        assert validate_response("save_document_copy", result) is True
+        assert result["path"] == str(target)
+        assert result["overwritten"] is False
+        assert target.is_file()
+        assert result["file_size_bytes"] == target.stat().st_size > 0
+        assert result["archive"] == {
+            "units": "Millimeters",
+            "file_version": 8,
+            "object_count": 3,
+            "counts_by_type": {"BREP": 1, "SURFACE": 1, "CURVE": 1},
+        }
+        assert result["geometry_validity"] == {
+            "valid_count": 3,
+            "invalid_count": 0,
+            "invalid_object_ids": [],
+            "invalid_ids_truncated": False,
+        }
+        assert [p.name for p in tmp_path.iterdir()] == ["bracket.3dm"]
+
+    def test_an_empty_document_saves_with_zero_objects(self, save, tmp_path):
+        result = save(path=str(tmp_path / "empty.3dm"))
+
+        assert (tmp_path / "empty.3dm").is_file()
+        assert result["archive"]["object_count"] == 0
+        assert result["archive"]["counts_by_type"] == {}
+        assert result["geometry_validity"]["valid_count"] == 0
+        assert result["geometry_validity"]["invalid_count"] == 0
+
+    def test_a_repeat_save_without_overwrite_keeps_the_first_file(
+        self, rhino, save, tmp_path
+    ):
+        target = tmp_path / "model.3dm"
+        save(path=str(target))
+        first = target.read_bytes()
+        rhino._create_object({"type": "BOX", "name": "Later"})
+
+        for arguments in ({}, {"overwrite": False}):
+            with pytest.raises(Exception) as info:
+                save(path=str(target), **arguments)
+            assert info.value.code == "invalid_argument"
+            assert str(info.value) == (
+                f"invalid_argument: File '{target}' already exists on the Rhino "
+                "host; it was left unchanged\n"
+                "Pass overwrite=true to replace it, or choose another path."
+            )
+
+        assert target.read_bytes() == first
+        assert [p.name for p in tmp_path.iterdir()] == ["model.3dm"]
+
+    def test_overwrite_replaces_the_file(self, rhino, save, tmp_path):
+        target = tmp_path / "model.3dm"
+        save(path=str(target))
+        first = target.read_bytes()
+        rhino._create_object({"type": "BOX", "name": "Later"})
+
+        result = save(path=str(target), overwrite=True)
+
+        assert result["overwritten"] is True
+        assert result["archive"]["object_count"] == 1
+        assert target.read_bytes() != first
+        assert [p.name for p in tmp_path.iterdir()] == ["model.3dm"]
+
+    def test_a_failed_read_back_keeps_the_existing_file_and_no_staging_file(
+        self, rhino, save, tmp_path
+    ):
+        target = tmp_path / "model.3dm"
+        save(path=str(target))
+        first = target.read_bytes()
+        rhino._create_object({"type": "BOX", "name": "Later"})
+        rhino.fail_save_read_back = True
+
+        with pytest.raises(Exception) as info:
+            save(path=str(target), overwrite=True)
+
+        assert info.value.code == "rhino_error"
+        assert "could not be read back" in str(info.value)
+        assert target.read_bytes() == first
+        assert [p.name for p in tmp_path.iterdir()] == ["model.3dm"]
+
+    def test_invalid_geometry_is_reported_apart_from_the_read_back(
+        self, rhino, save, tmp_path
+    ):
+        self._three_objects(rhino)
+        bad = next(iter(rhino.objects))
+        rhino.objects[bad]["valid"] = False
+
+        result = save(path=str(tmp_path / "model.3dm"))
+
+        assert result["archive"]["object_count"] == 3
+        assert result["geometry_validity"] == {
+            "valid_count": 2,
+            "invalid_count": 1,
+            "invalid_object_ids": [bad],
+            "invalid_ids_truncated": False,
+        }
+
+    def test_the_invalid_id_list_stops_at_50_and_says_so(self, rhino, save, tmp_path):
+        from rhinomcp.validation import validate_response
+
+        for i in range(51):
+            created = rhino._create_object({"type": "BOX", "name": f"Bad{i}"})
+            rhino.objects[created["id"]]["valid"] = False
+
+        result = save(path=str(tmp_path / "model.3dm"))
+
+        assert validate_response("save_document_copy", result) is True
+        assert result["geometry_validity"]["invalid_count"] == 51
+        assert len(result["geometry_validity"]["invalid_object_ids"]) == 50
+        assert result["geometry_validity"]["invalid_ids_truncated"] is True
+
+    def test_a_missing_folder_is_refused(self, save, tmp_path):
+        target = tmp_path / "missing" / "model.3dm"
+
+        with pytest.raises(Exception) as info:
+            save(path=str(target))
+
+        assert info.value.code == "not_found"
+        assert str(info.value) == (
+            f"not_found: Folder '{target.parent}' does not exist on the Rhino host\n"
+            "Pass a path inside an existing folder on the machine Rhino runs on; "
+            "this command does not create folders."
+        )
+        assert not target.parent.exists()
+
+    @pytest.mark.parametrize("name", ["model.obj", "model", "model.3dm.bak"])
+    def test_a_path_that_does_not_end_in_3dm_is_refused(self, save, tmp_path, name):
+        with pytest.raises(Exception) as info:
+            save(path=str(tmp_path / name))
+
+        assert info.value.code == "invalid_argument"
+        assert "does not end in .3dm" in str(info.value)
+        assert list(tmp_path.iterdir()) == []
+
+    @pytest.mark.parametrize(
+        "path,reason",
+        [
+            ("model.3dm", "is not an absolute path on the Rhino host"),
+            ("~/model.3dm", "starts with ~, which is not expanded"),
+        ],
+    )
+    def test_a_path_that_is_not_absolute_is_refused(self, save, path, reason):
+        with pytest.raises(Exception) as info:
+            save(path=path)
+
+        assert info.value.code == "invalid_argument"
+        assert reason in str(info.value)
+
+    def test_a_folder_at_the_destination_is_refused(self, save, tmp_path):
+        folder = tmp_path / "folder.3dm"
+        folder.mkdir()
+
+        with pytest.raises(Exception) as info:
+            save(path=str(folder), overwrite=True)
+
+        assert info.value.code == "invalid_argument"
+        assert "is a folder on the Rhino host" in str(info.value)
+        assert folder.is_dir()
+
+    def test_it_leaves_the_document_and_the_last_change_result_alone(
+        self, rhino, tmp_path
+    ):
+        import rhinomcp.server as srv
+
+        conn = srv.RhinoConnection(host="127.0.0.1", port=self.PORT)
+        conn.session = "session-save"
+        conn.send_command("create_object", {**self.BOX, "name": "Kept"})
+        undo_before = list(rhino.undo_stack)
+        objects_before = dict(rhino.objects)
+
+        conn.send_command("save_document_copy", {"path": str(tmp_path / "a.3dm")})
+        kept = conn.send_command("get_last_change_result")
+        commands = {
+            c["name"]: c for c in conn.send_command("describe_capabilities")["commands"]
+        }
+        conn.disconnect()
+
+        assert rhino.undo_stack == undo_before
+        assert rhino.objects == objects_before
+        assert kept["command"] == "create_object"
+        assert commands["save_document_copy"]["read_only"] is True
+
+    def test_a_0_5_2_plugin_refuses_it_with_update_advice(self, tmp_path):
+        import rhinomcp.server as srv
+
+        old = MockRhinoServer(port=19988, plugin_version="0.5.2")
+        old.start()
+        time.sleep(0.1)
+        try:
+            conn = srv.RhinoConnection(host="127.0.0.1", port=19988)
+            with pytest.raises(Exception) as info:
+                conn.send_command(
+                    "save_document_copy", {"path": str(tmp_path / "model.3dm")}
+                )
+            conn.disconnect()
+        finally:
+            old.stop()
+
+        assert info.value.code == "unsupported"
+        assert str(info.value).startswith(
+            "unsupported: The connected rhinomcp plugin (0.5.2) does not support "
+            "'save_document_copy', which was added in plugin 0.5.3;"
+        )
+        assert srv.PLUGIN_UPDATE_ADVICE in str(info.value)
+        assert "save_document_copy" not in old.received_commands
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_dropped_connection_is_not_retried(self):
+        import rhinomcp.server as srv
+
+        assert "save_document_copy" not in srv.READONLY_RETRY_COMMANDS
+
+    def test_it_waits_as_long_as_a_long_running_command(self, monkeypatch):
+        import rhinomcp.server as srv
+
+        monkeypatch.setattr(srv, "RHINO_TIMEOUT", 15.0)
+        assert srv.response_timeout("save_document_copy") == 60.0
+
+    def test_a_timeout_does_not_point_at_the_last_change_result(
+        self, rhino, monkeypatch, tmp_path
+    ):
+        import rhinomcp.server as srv
+
+        conn = srv.RhinoConnection(host="127.0.0.1", port=self.PORT)
+        conn.send_command("get_context")
+        rhino.response_delay = 0.4
+        monkeypatch.setattr(srv, "RHINO_TIMEOUT", 0.1)
+        monkeypatch.setattr(srv, "LONG_RUNNING_TIMEOUT", 0.1)
+        with pytest.raises(Exception) as info:
+            conn.send_command(
+                "save_document_copy", {"path": str(tmp_path / "slow.3dm")}
+            )
+        conn.disconnect()
+        time.sleep(0.5)
+
+        assert info.value.code == "timeout"
+        assert "Call get_last_change_result" not in str(info.value)
+        assert "Repeat the same call without overwrite" in str(info.value)
+
+    @pytest.mark.asyncio
+    async def test_it_is_annotated_as_able_to_replace_a_file(self):
+        import rhinomcp
+
+        tool = next(
+            t for t in await rhinomcp.mcp.list_tools() if t.name == "save_document_copy"
+        )
+        assert tool.annotations.title == "Save document copy"
+        assert tool.annotations.read_only_hint is False
+        assert tool.annotations.destructive_hint is True
+        assert tool.annotations.open_world_hint is False
+        description = " ".join(tool.description.split())
+        assert "It is a path on the machine Rhino runs on." in description
+        assert "RHINO_MCP_HOST" in description
+        assert tool.input_schema["required"] == ["path"]

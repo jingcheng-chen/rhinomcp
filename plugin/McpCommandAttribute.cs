@@ -17,8 +17,10 @@ public sealed class McpCommandAttribute : Attribute
     /// <summary>
     /// If true, the command does not change the document: the dispatcher does not
     /// wrap it in a Rhino undo record, and describe_capabilities reports it as
-    /// read_only. Use for introspection (get_*, capture_viewport) and view-only
-    /// commands (set_camera, zoom_to).
+    /// read_only, and its answer is not kept as a last change result. Use for
+    /// introspection (get_*, capture_viewport), view-only commands (set_camera,
+    /// zoom_to) and commands that write a file but leave the document as it is
+    /// (save_document_copy). It does not mean a repeat is harmless.
     /// Settable so call sites can use named-argument syntax: [McpCommand("foo", ReadOnly = true)].
     /// </summary>
     public bool ReadOnly { get; set; }
