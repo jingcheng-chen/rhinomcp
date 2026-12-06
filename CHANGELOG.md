@@ -56,7 +56,9 @@ the new commands with update advice.
   nothing listening (`bridge_unreachable`), another program on the port
   (`bridge_not_rhinomcp`) and a RhinoMCP bridge. For a bridge it reports
   version skew and the document it reaches, including an untitled or empty
-  one. `--json` prints the same checks with stable codes. A failed check
+  one. It also compares the installed server with the newest release on PyPI
+  and the connected plugin with the newest on Yak (`release_available` is a
+  warning); `--offline` skips both lookups. `--json` prints the same checks with stable codes. A failed check
   exits with status 1. Normal server startup is unchanged.
 
 ### Plugin (`rhinomcp` on Yak)

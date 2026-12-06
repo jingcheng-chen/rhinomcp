@@ -3,7 +3,8 @@
 It checks the two things a failing MCP chat cannot report on itself: the
 launch command the client is configured with, and the Rhino bridge the server
 would connect to. It inspects and reads only. It never runs the launch
-command and sends Rhino nothing but two read-only commands.
+command and sends Rhino nothing but two read-only commands. Unless run
+with --offline it also asks PyPI and Yak for the newest published versions.
 """
 
 import argparse
@@ -11,6 +12,7 @@ import json
 import os
 import shutil
 import socket
+import urllib.request
 from dataclasses import asdict, dataclass
 
 from rhinomcp import server
@@ -27,14 +29,24 @@ VERSION_SKEW = "version_skew"
 VERSION_UNKNOWN = "version_unknown"
 DOCUMENT_OK = "document_ok"
 DOCUMENT_UNAVAILABLE = "document_unavailable"
+RELEASE_CURRENT = "release_current"
+RELEASE_AVAILABLE = "release_available"
+RELEASE_UNKNOWN = "release_unknown"
 
 DEFAULT_TIMEOUT = 3.0
 DIRECTORY_OPTIONS = ("--directory", "--project")
+# Where each side's newest published version is read, and the key path to it.
+RELEASE_INDEXES = {
+    "server": ("https://pypi.org/pypi/rhinomcp/json", ("info", "version")),
+    "plugin": ("https://yak.rhino3d.com/packages/rhinomcp", ("version",)),
+}
 
 
 @dataclass(frozen=True)
 class Check:
-    name: str  # "launch" | "bridge" | "versions" | "document"
+    # "launch" | "bridge" | "versions" | "document" | "server_release" |
+    # "plugin_release"
+    name: str
     status: str  # "ok" | "warn" | "fail"
     code: str
     message: str
@@ -274,8 +286,69 @@ def check_document(found: Probe) -> Check:
     )
 
 
+def latest_release(side: str, timeout: float) -> tuple[str | None, str | None]:
+    """(newest published version, None), or (None, why it could not be read).
+
+    Every network and parsing error of the release lookup ends here.
+    """
+    url, path = RELEASE_INDEXES[side]
+    request = urllib.request.Request(url, headers={"User-Agent": "rhinomcp-doctor"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            value = json.load(response)
+        for key in path:
+            value = value[key]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return None, _describe(error)
+    if server.parse_version(value) is None:
+        return None, f"unreadable version {value!r}"
+    return value, None
+
+
+def check_release(side: str, installed: str | None, timeout: float) -> Check:
+    name = f"{side}_release"
+    latest, reason = latest_release(side, timeout)
+    details = {"installed_version": installed, "latest_version": latest}
+    if latest is None or server.parse_version(installed) is None:
+        reason = reason or f"installed {side} version is unknown"
+        details["reason"] = reason
+        return Check(
+            name,
+            "warn",
+            RELEASE_UNKNOWN,
+            f"could not compare with the newest {side} release ({reason})",
+            None,
+            details,
+        )
+    if server.parse_version(installed) < server.parse_version(latest):
+        advice = {
+            "server": server.SERVER_UPDATE_ADVICE,
+            "plugin": server.PLUGIN_UPDATE_ADVICE,
+        }[side]
+        return Check(
+            name,
+            "warn",
+            RELEASE_AVAILABLE,
+            f"{side} {installed} is installed, {latest} is available",
+            advice,
+            details,
+        )
+    return Check(
+        name,
+        "ok",
+        RELEASE_CURRENT,
+        f"{side} {installed} is the newest release",
+        None,
+        details,
+    )
+
+
 def run_checks(
-    host: str, port: int, timeout: float, launch: list[str] | None
+    host: str,
+    port: int,
+    timeout: float,
+    launch: list[str] | None,
+    offline: bool = False,
 ) -> list[Check]:
     checks = [check_launch(launch)] if launch else []
     found = probe(host, port, timeout)
@@ -283,6 +356,11 @@ def run_checks(
     if found.code == BRIDGE_OK:
         checks.append(check_versions(found))
         checks.append(check_document(found))
+    if not offline:
+        checks.append(check_release("server", server.server_version(), timeout))
+        if found.code == BRIDGE_OK:
+            plugin_version = _result(found.capabilities).get("version")
+            checks.append(check_release("plugin", plugin_version, timeout))
     return checks
 
 
@@ -302,7 +380,8 @@ def _parse(argv: list[str]) -> tuple[argparse.Namespace, list[str] | None]:
         own, launch = argv[:split], argv[split + 1 :]
     parser = argparse.ArgumentParser(
         prog="rhinomcp doctor",
-        usage="%(prog)s [-h] [--json] [--timeout SECONDS] [-- LAUNCH_EXECUTABLE [ARGS...]]",
+        usage="%(prog)s [-h] [--json] [--offline] [--timeout SECONDS] "
+        "[-- LAUNCH_EXECUTABLE [ARGS...]]",
         description="Check the MCP client's launch command and the Rhino bridge. "
         "The Rhino endpoint comes from RHINO_MCP_HOST and RHINO_MCP_PORT.",
         epilog="Everything after -- is the launch command from the MCP client "
@@ -310,11 +389,17 @@ def _parse(argv: list[str]) -> tuple[argparse.Namespace, list[str] | None]:
     )
     parser.add_argument("--json", action="store_true", help="print one JSON object")
     parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="skip the newest-release lookups on PyPI and Yak",
+    )
+    parser.add_argument(
         "--timeout",
         type=_positive_seconds,
         default=DEFAULT_TIMEOUT,
         metavar="SECONDS",
-        help=f"limit for the connect and for each read (default {DEFAULT_TIMEOUT})",
+        help="limit for the connect, each read and each release lookup "
+        f"(default {DEFAULT_TIMEOUT})",
     )
     return parser.parse_args(own), launch
 
@@ -334,7 +419,7 @@ def _render(checks: list[Check], host: str, port: int) -> str:
 def main(argv: list[str]) -> int:
     options, launch = _parse(argv)
     host, port = server.RHINO_HOST, server.RHINO_PORT
-    checks = run_checks(host, port, options.timeout, launch)
+    checks = run_checks(host, port, options.timeout, launch, options.offline)
     ok = all(check.status != "fail" for check in checks)
     if options.json:
         print(

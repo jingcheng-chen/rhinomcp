@@ -3,6 +3,7 @@
 import json
 import socket
 import sys
+import http.server
 import threading
 import time
 
@@ -86,8 +87,64 @@ def listener(endpoint):
         client.close()
 
 
-def run_json(capsys, *args):
+class ReleaseIndex:
+    """A local stand-in for PyPI and Yak. `bodies` maps a side to the bytes
+    its index answers with; a side left out answers 404."""
+
+    def __init__(self):
+        index = self
+        self.bodies = {}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = index.bodies.get(self.path.strip("/"))
+                self.send_response(200 if body is not None else 404)
+                self.end_headers()
+                self.wfile.write(body or b"")
+
+            def log_message(self, *args):
+                pass
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def url(self, side):
+        return f"http://127.0.0.1:{self.httpd.server_address[1]}/{side}"
+
+    def publish(self, server=None, plugin=None):
+        if server:
+            self.bodies["server"] = json.dumps({"info": {"version": server}}).encode()
+        if plugin:
+            self.bodies["plugin"] = json.dumps({"version": plugin}).encode()
+
+
+@pytest.fixture(scope="module")
+def shared_index():
+    index = ReleaseIndex()
+    yield index
+    index.httpd.shutdown()
+    index.httpd.server_close()
+
+
+@pytest.fixture(autouse=True)
+def release_index(shared_index, monkeypatch):
+    """No test reaches the real PyPI or Yak: lookups go to a local index that
+    starts out publishing nothing."""
+    shared_index.bodies = {}
+    monkeypatch.setattr(
+        doctor,
+        "RELEASE_INDEXES",
+        {
+            side: (shared_index.url(side), path)
+            for side, (_, path) in doctor.RELEASE_INDEXES.items()
+        },
+    )
+    return shared_index
+
+
+def run_json(capsys, *args, offline=True):
     capsys.readouterr()
+    args = ("--offline", *args) if offline else args
     status = doctor.main(["--json", "--timeout", TIMEOUT, *args])
     report = json.loads(capsys.readouterr().out)
     return status, report, {check["name"]: check for check in report["checks"]}
@@ -141,7 +198,13 @@ class TestLaunchCommand:
 
     def test_valid_launch_command(self, endpoint, capsys, tmp_path):
         _, _, checks = run_json(
-            capsys, "--", sys.executable, "--directory", str(tmp_path), "run", "rhinomcp"
+            capsys,
+            "--",
+            sys.executable,
+            "--directory",
+            str(tmp_path),
+            "run",
+            "rhinomcp",
         )
 
         launch = checks["launch"]
@@ -175,7 +238,7 @@ class TestBridge:
         assert set(checks) == {"bridge"}
 
     def test_stopped_bridge_guidance_in_human_output(self, endpoint, capsys):
-        status = doctor.main(["--timeout", TIMEOUT])
+        status = doctor.main(["--offline", "--timeout", TIMEOUT])
         out = capsys.readouterr().out
 
         assert status == 1
@@ -272,7 +335,7 @@ class TestHealthyBridge:
     def test_human_output(self, bridge, capsys):
         endpoint = bridge.port
         capsys.readouterr()
-        status = doctor.main(["--timeout", TIMEOUT])
+        status = doctor.main(["--offline", "--timeout", TIMEOUT])
         out = capsys.readouterr().out
 
         assert status == 0
@@ -304,27 +367,124 @@ class TestHealthyBridge:
         assert status == 0
         assert checks["bridge"]["code"] == "bridge_ok"
         document = checks["document"]
-        assert (document["status"], document["code"]) == ("warn", "document_unavailable")
+        assert (document["status"], document["code"]) == (
+            "warn",
+            "document_unavailable",
+        )
         assert document["remediation"]
 
     def test_get_context_error_fails(self, bridge, capsys):
         def no_document(params):
             raise RuntimeError("No active document")
 
-        bridge._handlers()["get_context"] = no_document  # reset by the next bridge fixture
+        bridge._handlers()["get_context"] = (
+            no_document  # reset by the next bridge fixture
+        )
 
         status, _, checks = run_json(capsys)
 
         assert status == 1
         document = checks["document"]
-        assert (document["status"], document["code"]) == ("fail", "document_unavailable")
+        assert (document["status"], document["code"]) == (
+            "fail",
+            "document_unavailable",
+        )
         assert "No active document" in document["message"]
+
+
+class TestReleases:
+    def test_newest_releases_installed(self, bridge, release_index, capsys):
+        current = srv.server_version()
+        release_index.publish(server=current, plugin=current)
+
+        status, report, checks = run_json(capsys, offline=False)
+
+        assert status == 0
+        assert [check["name"] for check in report["checks"]][-2:] == [
+            "server_release",
+            "plugin_release",
+        ]
+        for side in ("server", "plugin"):
+            release = checks[f"{side}_release"]
+            assert (release["status"], release["code"]) == ("ok", "release_current")
+            assert release["details"] == {
+                "installed_version": current,
+                "latest_version": current,
+            }
+
+    def test_newer_releases_warn_without_failing(self, bridge, release_index, capsys):
+        release_index.publish(server="99.0.0", plugin="99.1.0")
+
+        status, report, checks = run_json(capsys, offline=False)
+
+        assert status == 0
+        assert report["ok"] is True
+        server_release = checks["server_release"]
+        assert (server_release["status"], server_release["code"]) == (
+            "warn",
+            "release_available",
+        )
+        assert server_release["details"]["latest_version"] == "99.0.0"
+        assert "uvx rhinomcp@latest" in server_release["remediation"]
+        plugin_release = checks["plugin_release"]
+        assert plugin_release["code"] == "release_available"
+        assert "99.1.0" in plugin_release["message"]
+        assert "Package Manager" in plugin_release["remediation"]
+
+    def test_plugin_release_compares_the_plugin_version(
+        self, bridge, release_index, capsys
+    ):
+        use_plugin_version(bridge, "0.5.0")
+        release_index.publish(server="0.0.1", plugin="0.5.1")
+
+        _, _, checks = run_json(capsys, offline=False)
+
+        assert checks["server_release"]["code"] == "release_current"
+        assert checks["plugin_release"]["code"] == "release_available"
+        assert checks["plugin_release"]["details"]["installed_version"] == "0.5.0"
+
+    @pytest.mark.parametrize("body", [None, b"not json", b'{"info": {}}'])
+    def test_unreadable_index_warns_without_failing(
+        self, bridge, release_index, capsys, body
+    ):
+        if body is not None:
+            release_index.bodies = {"server": body, "plugin": body}
+
+        status, _, checks = run_json(capsys, offline=False)
+
+        assert status == 0
+        for side in ("server", "plugin"):
+            release = checks[f"{side}_release"]
+            assert (release["status"], release["code"]) == ("warn", "release_unknown")
+            assert release["details"]["reason"]
+
+    def test_stopped_bridge_still_checks_the_server_release(
+        self, endpoint, release_index, capsys
+    ):
+        release_index.publish(server="99.0.0", plugin="99.0.0")
+
+        status, _, checks = run_json(capsys, offline=False)
+
+        assert status == 1
+        assert checks["server_release"]["code"] == "release_available"
+        assert "plugin_release" not in checks
+
+    def test_offline_skips_the_lookups(self, bridge, release_index, capsys):
+        release_index.publish(server="99.0.0", plugin="99.0.0")
+
+        _, report, _ = run_json(capsys, "--offline", offline=False)
+
+        assert not any("release" in check["name"] for check in report["checks"])
 
 
 class TestEntryPoint:
     def test_server_main_dispatches_to_doctor(self, endpoint, capsys, monkeypatch):
-        monkeypatch.setattr(sys, "argv", ["rhinomcp", "doctor", "--json", "--timeout", TIMEOUT])
-        monkeypatch.setattr(srv.mcp, "run", lambda *a, **k: pytest.fail("server started"))
+        monkeypatch.setattr(
+            sys, "argv", ["rhinomcp", "doctor", "--json", "--timeout", TIMEOUT]
+        )
+        monkeypatch.setattr(
+            srv.mcp, "run", lambda *a, **k: pytest.fail("server started")
+        )
 
         with pytest.raises(SystemExit) as exit_info:
             srv.main()

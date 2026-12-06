@@ -260,7 +260,8 @@ something else, and `describe_capabilities` reports both versions.
 
 `rhinomcp doctor` runs in a terminal, without an AI client. It checks the launch command your
 client is configured with and the Rhino bridge the server would connect to. It reads only: it never
-runs the launch command, and it sends Rhino two read-only commands.
+runs the launch command, and it sends Rhino two read-only commands. It also asks PyPI and Yak for
+the newest published server and plugin versions. `--offline` skips those two lookups.
 
 Put the launch command from your client config after `--`.
 
@@ -274,8 +275,8 @@ uv --directory /path/to/rhinomcp/server run rhinomcp doctor -- uv --directory /p
 
 The endpoint comes from `RHINO_MCP_HOST` and `RHINO_MCP_PORT`, the same way the server reads
 them. Set them the way your client config does when it uses a port other than 1999. `--json`
-prints one JSON object for scripts. `--timeout SECONDS` limits the connect and each read
-(default 3). The exit status is 1 when a check fails and 0 otherwise.
+prints one JSON object for scripts. `--timeout SECONDS` limits the connect, each read and each
+release lookup (default 3). The exit status is 1 when a check fails and 0 otherwise.
 
 | Check | Code | Meaning |
 | --- | --- | --- |
@@ -290,8 +291,12 @@ prints one JSON object for scripts. `--timeout SECONDS` limits the connect and e
 | versions | `version_unknown` | Warning. One side did not report a version. |
 | document | `document_ok` | The document the bridge reaches: its name or `untitled document`, and its object count. |
 | document | `document_unavailable` | The document could not be read. A warning when the plugin is too old to report it, otherwise a failure. |
+| server_release, plugin_release | `release_current` | The installed version is the newest published one. |
+| server_release, plugin_release | `release_available` | Warning. A newer release is published. The fix line says how to update. |
+| server_release, plugin_release | `release_unknown` | Warning. PyPI or Yak could not be read, or the installed version is unknown. |
 
-The versions and document checks appear only when the bridge check passes.
+The versions, document and plugin_release checks appear only when the bridge check passes.
+Warnings never change the exit status.
 
 Smoke check against a live Rhino:
 
