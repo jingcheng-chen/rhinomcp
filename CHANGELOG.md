@@ -47,6 +47,19 @@ the new commands with update advice.
   Against a plugin older than 0.5.2 the server refuses the three fields with
   update advice instead of letting them be dropped; the check now reaches
   parameters that sit on the entries of a list.
+- New `rhinomcp doctor` command (#112): a setup preflight that runs in a
+  terminal, without an MCP client. `rhinomcp doctor -- <launch command>`
+  checks the client's launch command without running it: the executable must
+  resolve (`launch_executable_not_found`), and a `--directory` or `--project`
+  path must exist (`launch_directory_not_found`). It then probes the
+  configured endpoint with a bounded, read-only exchange and tells apart
+  nothing listening (`bridge_unreachable`), another program on the port
+  (`bridge_not_rhinomcp`) and a RhinoMCP bridge. For a bridge it reports
+  version skew and the document it reaches, including an untitled or empty
+  one. It also compares the installed server with the newest release on PyPI
+  and the connected plugin with the newest on Yak (`release_available` is a
+  warning); `--offline` skips both lookups. `--json` prints the same checks with stable codes. A failed check
+  exits with status 1. Normal server startup is unchanged.
 
 ### Plugin (`rhinomcp` on Yak)
 

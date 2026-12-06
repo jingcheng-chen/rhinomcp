@@ -256,6 +256,58 @@ The server reads the plugin's version when it connects and warns in its log when
 A tool that needs a newer plugin fails with an update instruction instead of silently doing
 something else, and `describe_capabilities` reports both versions.
 
+### Check your setup: `rhinomcp doctor`
+
+`rhinomcp doctor` runs in a terminal, without an AI client. It checks the launch command your
+client is configured with and the Rhino bridge the server would connect to. It reads only: it never
+runs the launch command, and it sends Rhino two read-only commands. It also asks PyPI and Yak for
+the newest published server and plugin versions. `--offline` skips those two lookups.
+
+Put the launch command from your client config after `--`.
+
+```bash
+# Packaged server
+uvx rhinomcp@latest doctor -- uvx rhinomcp@latest
+
+# Source checkout (for example a Codex entry that uses uv --directory)
+uv --directory /path/to/rhinomcp/server run rhinomcp doctor -- uv --directory /path/to/rhinomcp/server run rhinomcp
+```
+
+The endpoint comes from `RHINO_MCP_HOST` and `RHINO_MCP_PORT`, the same way the server reads
+them. Set them the way your client config does when it uses a port other than 1999. `--json`
+prints one JSON object for scripts. `--timeout SECONDS` limits the connect, each read and each
+release lookup (default 3). The exit status is 1 when a check fails and 0 otherwise.
+
+| Check | Code | Meaning |
+| --- | --- | --- |
+| launch | `launch_ok` | The executable and any `--directory` / `--project` path exist. |
+| launch | `launch_executable_not_found` | The executable is not on `PATH`, or its path is not an executable file. Fix the command in the client config or install it. |
+| launch | `launch_directory_not_found` | A `--directory` or `--project` path does not exist. The client config points at a moved or deleted checkout. |
+| bridge | `bridge_ok` | A RhinoMCP bridge answers at the endpoint. |
+| bridge | `bridge_unreachable` | Nothing listens at the endpoint. Open a Rhino document, run `mcpstart`, and confirm the port with `mcpstatus`. |
+| bridge | `bridge_not_rhinomcp` | Something listens there, but it is not RhinoMCP. Check `mcpstatus` for Rhino's real port. |
+| versions | `versions_match` | Server and plugin have the same version. |
+| versions | `version_skew` | Warning. The versions differ. The fix line names the side to update. |
+| versions | `version_unknown` | Warning. One side did not report a version. |
+| document | `document_ok` | The document the bridge reaches: its name or `untitled document`, and its object count. |
+| document | `document_unavailable` | The document could not be read. A warning when the plugin is too old to report it, otherwise a failure. |
+| server_release, plugin_release | `release_current` | The installed version is the newest published one. |
+| server_release, plugin_release | `release_available` | Warning. A newer release is published. The fix line says how to update. |
+| server_release, plugin_release | `release_unknown` | Warning. PyPI or Yak could not be read, or the installed version is unknown. |
+
+The versions, document and plugin_release checks appear only when the bridge check passes.
+Warnings never change the exit status.
+
+Smoke check against a live Rhino:
+
+1. Open Rhino with a document and run `mcpstart`.
+2. Run `rhinomcp doctor`. Expect `[ok] bridge` and a document line such as
+   `[ok] document: untitled document, 0 objects`.
+3. Run `mcpstatus` in Rhino. Its `listening on host:port` must match the endpoint in the first
+   line of the doctor output.
+4. Run `mcpstop`, then run `rhinomcp doctor` again. Expect `[fail] bridge` with the code
+   `bridge_unreachable` (shown by `--json`) and exit status 1.
+
 ### Claude Code plugin (optional)
 
 This repository is also a Claude Code plugin marketplace. The `rhinomcp` plugin adds three agents

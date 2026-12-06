@@ -6,6 +6,7 @@ import functools
 import inspect
 import re
 import socket
+import sys
 import json
 import logging
 import os
@@ -1095,7 +1096,11 @@ def get_rhino_connection():
 
 # Main execution
 def main():
-    """Run the MCP server"""
+    """Run the MCP server, or the setup preflight for `rhinomcp doctor`."""
+    if sys.argv[1:2] == ["doctor"]:
+        from rhinomcp import doctor
+
+        raise SystemExit(doctor.main(sys.argv[2:]))
     mcp.run()
 
 
