@@ -15,9 +15,14 @@ reusable modeling practices, not a recipe for a particular object.
    unspecified details separate from known requirements.
 3. Choose an available typed operation: create_object for primitives and curves,
    create_planar_region for a planar face with optional holes, extrude_curve for a
-   profile extrusion, loft or sweep1 for their respective constructions, and boolean
-   tools for solid combinations. Read the actual schemas before supplying arguments.
-   For scripts, consult get_rhinoscript_docs instead of guessing API signatures.
+   single-curve extrusion, extrude_profile for a solid extruded from a profile with
+   holes, loft or sweep1 for their respective constructions, and boolean tools for
+   solid combinations. Use array_linear for repeated elements at equal steps and
+   contour_curves for section curves at a stack of parallel planes; section_profile
+   only measures a section and adds nothing. Prefer these to a script: each one
+   validates its inputs, reports what it made by id, and is one undo step. Read the
+   actual schemas before supplying arguments. For scripts, consult
+   get_rhinoscript_docs instead of guessing API signatures.
 4. Plan transforms explicitly. Creation anchors and rotation pivots vary by tool.
    Retrieve the transforms topic before composing rotations, scales or world poses.
 5. Keep returned object IDs and distinguish construction geometry from final objects.
