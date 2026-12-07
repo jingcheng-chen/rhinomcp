@@ -56,6 +56,9 @@ LONG_RUNNING_COMMANDS = frozenset(
         "get_last_change_result",
         # Writes and reads back the whole document.
         "save_document_copy",
+        # Up to 1000 copies, or 200 planes through every source.
+        "array_linear",
+        "contour_curves",
     }
 )
 RECOVERY_COMMAND = "get_last_change_result"
@@ -231,6 +234,9 @@ COMMANDS_SINCE: Dict[str, str] = {
     "end_undo_group": "0.5.2",
     "get_last_change_result": "0.5.2",
     "save_document_copy": "0.5.3",
+    "extrude_profile": "0.5.3",
+    "array_linear": "0.5.3",
+    "contour_curves": "0.5.3",
 }
 PLUGIN_UPDATE_ADVICE = (
     "Update rhinomcp in Rhino's Package Manager (Tools > Package Manager > "
