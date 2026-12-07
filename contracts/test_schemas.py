@@ -1178,6 +1178,7 @@ def test_protocol_envelope():
         "save_document_copy",
         "boolean_union", "boolean_difference", "boolean_intersection",
         "loft", "extrude_curve", "create_planar_region", "sweep1", "offset_curve", "pipe",
+        "extrude_profile", "array_linear", "contour_curves",
         "project_curve", "intersect_curves", "split_curve",
         "run_command", "get_commands",
         "gh_create_document",
@@ -1726,6 +1727,136 @@ def test_save_document_copy_schemas():
     return all_passed
 
 
+def test_typed_geometry_schemas():
+    """extrude_profile, array_linear and contour_curves: params and results."""
+    print("\n=== Testing extrude_profile, array_linear, contour_curves ===")
+    all_passed = True
+
+    a = "12345678-1234-1234-1234-123456789012"
+    b = "12345678-1234-1234-1234-123456789013"
+    c = "12345678-1234-1234-1234-123456789014"
+
+    extrude = "commands/extrude_profile.json"
+    extruded = "responses/extrude_profile_result.json"
+    profile = {"outer_curve_id": a, "direction": [0, 0, 1], "length": 2400}
+    solid = {
+        "id": c, "is_solid": True, "face_count": 14, "inner_loop_count": 2,
+        "extrusion_vector": [0, 0, 2400], "volume": 1296000000.0,
+        "message": "Extruded one closed solid with 2 through-opening(s)",
+    }
+
+    array = "commands/array_linear.json"
+    arrayed = "responses/array_linear_result.json"
+    stations = {"object_ids": [a, b], "step": [600, 0, 0], "count": 7}
+    row = {"source_id": a, "step_index": 1, "offset": [600, 0, 0], "id": c}
+    copies = {"copy_count": 1, "step": [600, 0, 0], "count": 2, "copies": [row]}
+
+    contour = "commands/contour_curves.json"
+    contoured = "responses/contour_curves_result.json"
+    stack = {"object_ids": [a], "origin": [0, 0, 0], "normal": [0, 0, 1], "spacing": 500, "count": 2}
+    hit = {"index": 0, "offset": 0, "curve_ids": [b], "closed_count": 1, "open_count": 0}
+    miss = {"index": 1, "offset": 500, "curve_ids": [], "closed_count": 0, "open_count": 0}
+    curves = {
+        "normal": [0, 0, 1], "spacing": 500, "count": 2, "curve_count": 1,
+        "contours": [{"source_id": a, "planes": [hit, miss]}],
+    }
+
+    def without(example, key):
+        return {k: v for k, v in example.items() if k != key}
+
+    cases = [
+        (extrude, profile, True, "outer curve only"),
+        (extrude, {**profile, "inner_curve_ids": [b, c], "name": "shaft"}, True, "two holes and a name"),
+        (extrude, {**profile, "inner_curve_ids": []}, True, "empty hole list"),
+        (extrude, {**profile, "direction": [0.3, -2, 5.5], "length": 0.01}, True, "oblique direction"),
+        (extrude, without(profile, "outer_curve_id"), False, "no outer curve"),
+        (extrude, without(profile, "direction"), False, "no direction"),
+        (extrude, without(profile, "length"), False, "no length"),
+        (extrude, {**profile, "length": 0}, False, "zero length"),
+        (extrude, {**profile, "length": -5}, False, "negative length"),
+        (extrude, {**profile, "direction": [0, 0]}, False, "two-number direction"),
+        (extrude, {**profile, "direction": [0, 0, "up"]}, False, "direction with a string"),
+        (extrude, {**profile, "outer_curve_id": "outer"}, False, "outer curve not a guid"),
+        (extrude, {**profile, "inner_curve_ids": [b, b]}, False, "repeated hole"),
+        (extrude, {**profile, "inner_curve_ids": ["hole"]}, False, "hole not a guid"),
+        (extrude, {**profile, "cap": False}, False, "extrude_curve's cap option"),
+        (extruded, solid, True, "a solid with two openings"),
+        (extruded, without(solid, "message"), True, "no message"),
+        (extruded, {**solid, "is_solid": False}, False, "a result that is not solid"),
+        (extruded, {**solid, "volume": 0}, False, "zero volume"),
+        (extruded, {**solid, "volume": -1296000000.0}, False, "negative volume"),
+        (extruded, without(solid, "volume"), False, "no volume"),
+        (extruded, without(solid, "extrusion_vector"), False, "no extrusion vector"),
+        (extruded, {**solid, "inner_loop_count": -1}, False, "negative opening count"),
+        (extruded, {**solid, "result_id": c}, False, "unknown field"),
+
+        (array, stations, True, "two objects at seven stations"),
+        (array, {"object_ids": [a], "step": [0, -2.5, 0.25], "count": 2}, True, "one copy"),
+        (array, {"object_ids": [a], "step": [1, 0, 0], "count": 1001}, True, "1000 copies of one object"),
+        (array, without(stations, "object_ids"), False, "no ids"),
+        (array, without(stations, "step"), False, "no step"),
+        (array, without(stations, "count"), False, "no count"),
+        (array, {**stations, "object_ids": []}, False, "empty id list"),
+        (array, {**stations, "object_ids": [a, a]}, False, "repeated id"),
+        (array, {**stations, "object_ids": ["post"]}, False, "id not a guid"),
+        (array, {**stations, "count": 1}, False, "count of 1"),
+        (array, {**stations, "count": 2.5}, False, "fractional count"),
+        (array, {**stations, "count": 1002}, False, "count past the copy limit"),
+        (array, {**stations, "step": [600, 0]}, False, "two-number step"),
+        (array, {**stations, "delete_sources": True}, False, "unknown field"),
+        (arrayed, copies, True, "one copy"),
+        (arrayed, {**copies, "message": "Made 1 copies"}, True, "with a message"),
+        (arrayed, without(copies, "copies"), False, "no rows"),
+        (arrayed, {**copies, "copies": []}, False, "empty rows"),
+        (arrayed, {**copies, "copies": [without(row, "source_id")]}, False, "row without its source"),
+        (arrayed, {**copies, "copies": [without(row, "offset")]}, False, "row without its offset"),
+        (arrayed, {**copies, "copies": [{**row, "step_index": 0}]}, False, "step index 0 is the original"),
+        (arrayed, {**copies, "copies": [{**row, "id": "copy"}]}, False, "copy id not a guid"),
+        (arrayed, {**copies, "copies": [{**row, "layer": "Frame"}]}, False, "unknown row field"),
+
+        (contour, stack, True, "two planes through one object"),
+        (contour, {**stack, "object_ids": [a, b], "normal": [1, 1, 0], "count": 200}, True, "200 oblique planes"),
+        (contour, {**stack, "count": 1}, True, "one plane"),
+        (contour, without(stack, "origin"), False, "no origin"),
+        (contour, without(stack, "normal"), False, "no normal"),
+        (contour, without(stack, "spacing"), False, "no spacing"),
+        (contour, without(stack, "count"), False, "no count"),
+        (contour, {**stack, "object_ids": []}, False, "empty id list"),
+        (contour, {**stack, "object_ids": [a, a]}, False, "repeated id"),
+        (contour, {**stack, "spacing": 0}, False, "zero spacing"),
+        (contour, {**stack, "spacing": -500}, False, "negative spacing"),
+        (contour, {**stack, "count": 0}, False, "no planes"),
+        (contour, {**stack, "count": 201}, False, "201 planes"),
+        (contour, {**stack, "normal": [0, 1]}, False, "two-number normal"),
+        (contour, {**stack, "plane": {"axis": "Z", "value": 0}}, False, "section_profile's plane form"),
+        (contoured, curves, True, "a hit and a miss"),
+        (contoured, {**curves, "curve_count": 0, "contours": [{"source_id": a, "planes": [miss]}]}, True, "nothing cut"),
+        (contoured, {**curves, "contours": [{"source_id": a, "planes": [
+            {**hit, "closed_count": 0, "open_count": 1}, miss]}]}, True, "an open cut"),
+        (contoured, without(curves, "contours"), False, "no contours"),
+        (contoured, {**curves, "contours": [{"source_id": a, "planes": []}]}, False, "a source with no planes listed"),
+        (contoured, {**curves, "contours": [{"source_id": a, "planes": [without(miss, "curve_ids")]}]}, False, "a miss without its empty id list"),
+        (contoured, {**curves, "contours": [{"source_id": a, "planes": [without(hit, "open_count")]}]}, False, "plane without open_count"),
+        (contoured, {**curves, "contours": [{"source_id": a, "planes": [{**hit, "curve_ids": ["curve"]}]}]}, False, "curve id not a guid"),
+        (contoured, {**curves, "contours": [{"source_id": a, "planes": [{**hit, "area": 4.0}]}]}, False, "section_profile's area on a plane"),
+    ]
+    for path, example, should_pass, label in cases:
+        ok = not list(Draft202012Validator(load_schema_with_refs(path)).iter_errors(example))
+        if ok == should_pass:
+            print(f"  {'PASS' if should_pass else 'CORRECTLY REJECTED'}: {path} {label}")
+        else:
+            print(f"  FAIL: {path} {label} ({'rejected' if should_pass else 'accepted'})")
+            all_passed = False
+
+    for command in (extrude, array, contour):
+        for example in json.load(open(CONTRACTS_DIR / command))["examples"]:
+            if list(Draft202012Validator(load_schema_with_refs(command)).iter_errors(example)):
+                print(f"  FAIL: {command} example {example} rejected")
+                all_passed = False
+
+    return all_passed
+
+
 def main():
     """Run all tests."""
     print("RhinoMCP Schema Validation Tests")
@@ -1752,6 +1883,7 @@ def main():
     results.append(("undo group commands", test_undo_group_schemas()))
     results.append(("get_last_change_result", test_last_change_result_schema()))
     results.append(("save_document_copy", test_save_document_copy_schemas()))
+    results.append(("typed geometry commands", test_typed_geometry_schemas()))
     test_sweep_planar_cap_schema()
     results.append(("sweep planar caps", True))
 

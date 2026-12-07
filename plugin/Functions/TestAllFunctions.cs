@@ -1598,6 +1598,370 @@ public partial class RhinoMCPFunctions
             results["section_profile"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
         }
 
+        // Test: extrude_profile, array_linear and contour_curves (#110). Each
+        // builds its geometry before adding anything, so a refused call must
+        // leave the object count as it was.
+        {
+            var typedIds = new System.Collections.Generic.List<Guid>();
+            int typedLayer = -1;
+            int typedGroup = -1;
+            var copyGroups = new System.Collections.Generic.HashSet<int>();
+
+            void Refused(Func<JObject> call, string what)
+            {
+                int before = CountActiveObjects(doc);
+                try
+                {
+                    call();
+                }
+                catch (Exception)
+                {
+                    if (CountActiveObjects(doc) != before)
+                        throw new Exception($"{what} was refused but changed the object count");
+                    return;
+                }
+                throw new Exception($"{what} should be refused");
+            }
+
+            Guid Track(Guid id)
+            {
+                if (id == Guid.Empty) throw new Exception("test setup could not add an object");
+                typedIds.Add(id);
+                return id;
+            }
+
+            Guid[] AddProfile(Transform placement)
+            {
+                var outer = new PolylineCurve(new[]
+                {
+                    new Point3d(0, 0, 0), new Point3d(10, 0, 0), new Point3d(10, 6, 0),
+                    new Point3d(0, 6, 0), new Point3d(0, 0, 0)
+                });
+                var holeA = new ArcCurve(new Circle(new Point3d(3, 3, 0), 1));
+                var holeB = new ArcCurve(new Circle(new Point3d(7, 3, 0), 1));
+                var ids = new Guid[3];
+                int i = 0;
+                foreach (Curve curve in new Curve[] { outer, holeA, holeB })
+                {
+                    curve.Transform(placement);
+                    ids[i++] = Track(doc.Objects.AddCurve(curve));
+                }
+                return ids;
+            }
+
+            double profileArea = 60.0 - 2.0 * Math.PI;
+
+            try
+            {
+                var flat = AddProfile(Transform.Translation(200, 0, 0));
+                int beforeExtrude = CountActiveObjects(doc);
+                var up = ExtrudeProfile(new JObject
+                {
+                    ["outer_curve_id"] = flat[0].ToString(),
+                    ["inner_curve_ids"] = new JArray { flat[1].ToString(), flat[2].ToString() },
+                    ["direction"] = new JArray { 0, 0, 2 },
+                    ["length"] = 5,
+                    ["name"] = "MCPExtrudeProfileUp"
+                });
+                var upId = Track(new Guid(up["id"].ToString()));
+                if (CountActiveObjects(doc) != beforeExtrude + 1)
+                    throw new Exception("extrude_profile should add exactly one object and keep its source curves");
+                foreach (var id in flat)
+                    if (doc.Objects.FindId(id) == null)
+                        throw new Exception("extrude_profile removed a source curve");
+                var upBrep = doc.Objects.FindId(upId)?.Geometry as Brep;
+                if (upBrep == null || !upBrep.IsValid || !upBrep.IsSolid
+                    || upBrep.SolidOrientation != BrepSolidOrientation.Outward)
+                    throw new Exception("extrude_profile result is not a valid closed solid facing outward");
+                if (!(bool)up["is_solid"] || (int)up["face_count"] != 8 || upBrep.Faces.Count != 8
+                    || (int)up["inner_loop_count"] != 2)
+                    throw new Exception($"extrude_profile expected 8 faces and 2 inner loops: {up}");
+                var upVector = (JArray)up["extrusion_vector"];
+                if (Math.Abs((double)upVector[0]) > 1e-12 || Math.Abs((double)upVector[1]) > 1e-12
+                    || Math.Abs((double)upVector[2] - 5.0) > 1e-12)
+                    throw new Exception($"extrude_profile vector should be direction normalized times length: {upVector}");
+                if (Math.Abs((double)up["volume"] - profileArea * 5.0) > 1e-3)
+                    throw new Exception($"extrude_profile volume expected {profileArea * 5.0}, got {up["volume"]}");
+
+                // Against the face normal the raw extrusion faces the other way;
+                // the result must still face outward with a positive volume.
+                var down = ExtrudeProfile(new JObject
+                {
+                    ["outer_curve_id"] = flat[0].ToString(),
+                    ["inner_curve_ids"] = new JArray { flat[1].ToString(), flat[2].ToString() },
+                    ["direction"] = new JArray { 0, 0, -1 },
+                    ["length"] = 5
+                });
+                var downBrep = doc.Objects.FindId(Track(new Guid(down["id"].ToString())))?.Geometry as Brep;
+                if (downBrep == null || !downBrep.IsSolid || downBrep.SolidOrientation != BrepSolidOrientation.Outward
+                    || Math.Abs((double)down["volume"] - profileArea * 5.0) > 1e-3)
+                    throw new Exception($"extrude_profile downward should be an outward solid of the same volume: {down}");
+
+                // Tilted plane, direction neither along its normal nor in it.
+                double tilt = Math.PI / 6.0;
+                var tilted = AddProfile(
+                    Transform.Translation(200, 40, 3) * Transform.Rotation(tilt, Vector3d.XAxis, Point3d.Origin));
+                var oblique = ExtrudeProfile(new JObject
+                {
+                    ["outer_curve_id"] = tilted[0].ToString(),
+                    ["inner_curve_ids"] = new JArray { tilted[1].ToString(), tilted[2].ToString() },
+                    ["direction"] = new JArray { 0, 0, 1 },
+                    ["length"] = 4
+                });
+                var obliqueBrep = doc.Objects.FindId(Track(new Guid(oblique["id"].ToString())))?.Geometry as Brep;
+                double obliqueVolume = profileArea * 4.0 * Math.Cos(tilt);
+                if (obliqueBrep == null || !obliqueBrep.IsValid || !obliqueBrep.IsSolid
+                    || (int)oblique["face_count"] != 8 || (int)oblique["inner_loop_count"] != 2
+                    || Math.Abs((double)oblique["volume"] - obliqueVolume) > 1e-3)
+                    throw new Exception($"extrude_profile on a tilted plane expected volume {obliqueVolume}: {oblique}");
+
+                JObject Extrude(string outer, JArray inner, JArray direction, double length) => ExtrudeProfile(new JObject
+                {
+                    ["outer_curve_id"] = outer,
+                    ["inner_curve_ids"] = inner,
+                    ["direction"] = direction,
+                    ["length"] = length
+                });
+                var noHoles = new JArray();
+                Refused(() => Extrude(flat[0].ToString(), noHoles, new JArray { 0, 0, 0 }, 5), "a zero direction");
+                Refused(() => Extrude(flat[0].ToString(), noHoles, new JArray { 1, 0, 0 }, 5), "a direction in the profile plane");
+                Refused(() => Extrude(flat[0].ToString(), noHoles, new JArray { 1, 1, 0 }, 5), "a diagonal direction in the profile plane");
+                Refused(() => Extrude(tilted[0].ToString(), noHoles,
+                    new JArray { 0, Math.Cos(tilt), Math.Sin(tilt) }, 5), "a direction in the tilted profile plane");
+                Refused(() => Extrude(flat[0].ToString(), noHoles, new JArray { 0, 0, 1 }, 0), "a zero length");
+                Refused(() => Extrude(flat[0].ToString(), noHoles, new JArray { 0, 0, 1 }, -2), "a negative length");
+                Refused(() => Extrude(Guid.NewGuid().ToString(), noHoles, new JArray { 0, 0, 1 }, 5), "an unknown outer curve");
+                Refused(() => Extrude(flat[0].ToString(), new JArray { tilted[1].ToString() },
+                    new JArray { 0, 0, 1 }, 5), "a hole that is not coplanar");
+
+                var touching = new ArcCurve(new Circle(new Point3d(205, 3, 0), 1));
+                var touchingId = Track(doc.Objects.AddCurve(touching));
+                Refused(() => Extrude(flat[0].ToString(), new JArray { flat[1].ToString(), touchingId.ToString() },
+                    new JArray { 0, 0, 1 }, 5), "holes that touch each other");
+                var open = new LineCurve(new Point3d(200, -5, 0), new Point3d(210, -5, 0));
+                var openId = Track(doc.Objects.AddCurve(open));
+                Refused(() => Extrude(openId.ToString(), noHoles, new JArray { 0, 0, 1 }, 5), "an open outer curve");
+
+                results["extrude_profile"] = new JObject
+                {
+                    ["status"] = "pass",
+                    ["volume"] = up["volume"],
+                    ["tilted_volume"] = oblique["volume"]
+                };
+                VisualUpdate("extrude_profile with two holes, flat and tilted");
+            }
+            catch (Exception e)
+            {
+                results["extrude_profile"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+            }
+
+            try
+            {
+                typedLayer = doc.Layers.Add("MCPArrayLinearLayer", System.Drawing.Color.Teal);
+                if (typedLayer < 0) typedLayer = doc.Layers.FindByFullPath("MCPArrayLinearLayer", -1);
+                typedGroup = doc.Groups.Add("MCPArrayLinearGroup");
+                var frameAttributes = new Rhino.DocObjects.ObjectAttributes
+                {
+                    LayerIndex = typedLayer,
+                    Name = "MCPArrayFrame",
+                    ColorSource = Rhino.DocObjects.ObjectColorSource.ColorFromObject,
+                    ObjectColor = System.Drawing.Color.FromArgb(200, 40, 40)
+                };
+                frameAttributes.SetUserString("station", "A");
+                frameAttributes.AddToGroup(typedGroup);
+                var postA = Track(doc.Objects.AddBrep(
+                    new Box(Plane.WorldXY, new Interval(250, 251), new Interval(0, 1), new Interval(0, 8)).ToBrep(),
+                    frameAttributes));
+                var postB = Track(doc.Objects.AddBrep(
+                    new Box(Plane.WorldXY, new Interval(250, 251), new Interval(5, 6), new Interval(0, 8)).ToBrep(),
+                    frameAttributes));
+
+                var stepVector = new Vector3d(1.5, 0, 0.25);
+                int beforeArray = CountActiveObjects(doc);
+                var arrayed = ArrayLinear(new JObject
+                {
+                    ["object_ids"] = new JArray { postA.ToString(), postB.ToString() },
+                    ["step"] = new JArray { stepVector.X, stepVector.Y, stepVector.Z },
+                    ["count"] = 7
+                });
+                var copies = (JArray)arrayed["copies"];
+                foreach (var copy in copies) Track(new Guid(copy["id"].ToString()));
+                if ((int)arrayed["copy_count"] != 12 || copies.Count != 12 || (int)arrayed["count"] != 7
+                    || CountActiveObjects(doc) != beforeArray + 12)
+                    throw new Exception($"array_linear of 2 objects at 7 stations should add 12 copies: {arrayed["copy_count"]}");
+
+                var stepGroups = new System.Collections.Generic.Dictionary<int, int>();
+                for (int row = 0; row < copies.Count; row++)
+                {
+                    var copy = (JObject)copies[row];
+                    var sourceId = row < 6 ? postA : postB;
+                    int stepIndex = row % 6 + 1;
+                    if (copy["source_id"].ToString() != sourceId.ToString() || (int)copy["step_index"] != stepIndex)
+                        throw new Exception($"array_linear row {row} should be source {sourceId} step {stepIndex}: {copy}");
+                    var expected = stepVector * stepIndex;
+                    var reported = (JArray)copy["offset"];
+                    if (Math.Abs((double)reported[0] - expected.X) > 1e-12 || Math.Abs((double)reported[1] - expected.Y) > 1e-12
+                        || Math.Abs((double)reported[2] - expected.Z) > 1e-12)
+                        throw new Exception($"array_linear row {row} reported offset {reported}, expected {expected}");
+
+                    var source = doc.Objects.FindId(sourceId);
+                    var made = doc.Objects.FindId(new Guid(copy["id"].ToString()));
+                    if (made == null) throw new Exception($"array_linear row {row} id is not in the document");
+                    var moved = made.Geometry.GetBoundingBox(true).Min - source.Geometry.GetBoundingBox(true).Min;
+                    if ((moved - expected).Length > 1e-9)
+                        throw new Exception($"array_linear row {row} sits at offset {moved}, expected {expected}");
+                    if (made.Attributes.LayerIndex != typedLayer || made.Attributes.Name != "MCPArrayFrame"
+                        || made.Attributes.ObjectColor.ToArgb() != source.Attributes.ObjectColor.ToArgb()
+                        || made.Attributes.ColorSource != Rhino.DocObjects.ObjectColorSource.ColorFromObject
+                        || made.Attributes.GetUserString("station") != "A")
+                        throw new Exception($"array_linear row {row} did not keep its source's layer, name, colour and user strings");
+
+                    var groups = made.Attributes.GetGroupList();
+                    if (groups == null || groups.Length != 1 || groups[0] == typedGroup)
+                        throw new Exception($"array_linear row {row} should be in one new group, not its source's");
+                    if (stepGroups.TryGetValue(stepIndex, out int shared) && shared != groups[0])
+                        throw new Exception($"array_linear copies at step {stepIndex} should share one group");
+                    stepGroups[stepIndex] = groups[0];
+                    copyGroups.Add(groups[0]);
+                }
+                if (new System.Collections.Generic.HashSet<int>(stepGroups.Values).Count != 6)
+                    throw new Exception("array_linear should make one new group per step");
+                if (doc.Objects.FindId(postA).Attributes.GetGroupList()[0] != typedGroup)
+                    throw new Exception("array_linear changed its source's group");
+
+                JObject Array(JArray ids, JArray step, int count) => ArrayLinear(new JObject
+                {
+                    ["object_ids"] = ids,
+                    ["step"] = step,
+                    ["count"] = count
+                });
+                var both = new JArray { postA.ToString(), postB.ToString() };
+                var oneStep = new JArray { 1, 0, 0 };
+                Refused(() => Array(both, oneStep, 1), "a count of 1");
+                Refused(() => Array(both, new JArray { 0, 0, 0 }, 3), "a zero step");
+                Refused(() => Array(both, oneStep, 502), "1002 copies");
+                Refused(() => Array(new JArray { postA.ToString(), Guid.NewGuid().ToString() }, oneStep, 3), "an unknown id");
+                Refused(() => Array(new JArray { postA.ToString(), postA.ToString() }, oneStep, 3), "a repeated id");
+                Refused(() => Array(new JArray(), oneStep, 3), "no ids");
+                var marker = new JArray { Track(doc.Objects.AddPoint(new Point3d(250, 20, 0))).ToString() };
+                Refused(() => Array(marker, oneStep, 1002), "1001 copies of one object");
+                var atLimit = Array(marker, oneStep, 1001);
+                foreach (var copy in (JArray)atLimit["copies"]) Track(new Guid(copy["id"].ToString()));
+                if ((int)atLimit["copy_count"] != 1000)
+                    throw new Exception("array_linear should accept exactly 1000 copies");
+
+                results["array_linear"] = new JObject { ["status"] = "pass", ["copy_count"] = arrayed["copy_count"] };
+                VisualUpdate("array_linear two posts at seven stations");
+            }
+            catch (Exception e)
+            {
+                results["array_linear"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+            }
+
+            try
+            {
+                if (typedLayer < 0)
+                    typedLayer = doc.Layers.Add("MCPArrayLinearLayer", System.Drawing.Color.Teal);
+                var onLayer = new Rhino.DocObjects.ObjectAttributes { LayerIndex = typedLayer };
+                var solidId = Track(doc.Objects.AddBrep(
+                    new Box(Plane.WorldXY, new Interval(300, 310), new Interval(0, 10), new Interval(0, 10)).ToBrep(),
+                    onLayer));
+                var wallId = Track(doc.Objects.AddSurface(NurbsSurface.CreateFromCorners(
+                    new Point3d(300, 20, 0), new Point3d(304, 20, 0),
+                    new Point3d(304, 20, 12), new Point3d(300, 20, 12)), onLayer));
+
+                // Planes at z = 2, 6, 10 and 14. z = 10 lies on the box's top
+                // face, where Rhino returns open fragments that must be joined
+                // into one closed 40-long loop. z = 14 misses both objects.
+                int beforeContour = CountActiveObjects(doc);
+                var contoured = ContourCurves(new JObject
+                {
+                    ["object_ids"] = new JArray { solidId.ToString(), wallId.ToString() },
+                    ["origin"] = new JArray { 0, 0, 2 },
+                    ["normal"] = new JArray { 0, 0, 5 },
+                    ["spacing"] = 4,
+                    ["count"] = 4
+                });
+                var contours = (JArray)contoured["contours"];
+                foreach (var entry in contours)
+                    foreach (var plane in (JArray)entry["planes"])
+                        foreach (var id in (JArray)plane["curve_ids"])
+                            Track(new Guid(id.ToString()));
+                var unitNormal = (JArray)contoured["normal"];
+                if ((double)unitNormal[0] != 0.0 || (double)unitNormal[1] != 0.0 || Math.Abs((double)unitNormal[2] - 1.0) > 1e-12)
+                    throw new Exception($"contour_curves should report the unit normal: {unitNormal}");
+                if (contours.Count != 2 || contours[0]["source_id"].ToString() != solidId.ToString()
+                    || contours[1]["source_id"].ToString() != wallId.ToString())
+                    throw new Exception("contour_curves should report one entry per source, in order");
+                if ((int)contoured["curve_count"] != 6 || CountActiveObjects(doc) != beforeContour + 6)
+                    throw new Exception($"contour_curves expected 6 curves (3 box loops, 3 wall cuts), got {contoured["curve_count"]}");
+
+                for (int which = 0; which < 2; which++)
+                {
+                    var planes = (JArray)contours[which]["planes"];
+                    if (planes.Count != 4)
+                        throw new Exception("contour_curves should report every plane, empty ones included");
+                    for (int index = 0; index < 4; index++)
+                    {
+                        var plane = (JObject)planes[index];
+                        var ids = (JArray)plane["curve_ids"];
+                        if ((int)plane["index"] != index || Math.Abs((double)plane["offset"] - index * 4.0) > 1e-12)
+                            throw new Exception($"contour_curves plane {index} reported index/offset {plane["index"]}/{plane["offset"]}");
+                        int wantClosed = which == 0 && index < 3 ? 1 : 0;
+                        int wantOpen = which == 1 && index < 3 ? 1 : 0;
+                        if ((int)plane["closed_count"] != wantClosed || (int)plane["open_count"] != wantOpen
+                            || ids.Count != wantClosed + wantOpen)
+                            throw new Exception($"contour_curves source {which} plane {index} expected {wantClosed} closed and {wantOpen} open: {plane}");
+                        foreach (var id in ids)
+                        {
+                            var made = doc.Objects.FindId(new Guid(id.ToString()));
+                            var curve = made?.Geometry as Curve;
+                            if (curve == null || made.Attributes.LayerIndex != typedLayer)
+                                throw new Exception("contour_curves curves should be on their source's layer");
+                            double wantLength = which == 0 ? 40.0 : 4.0;
+                            double z = 2.0 + index * 4.0;
+                            if (curve.IsClosed != (which == 0) || Math.Abs(curve.GetLength() - wantLength) > 1e-6
+                                || Math.Abs(curve.PointAtStart.Z - z) > 1e-9)
+                                throw new Exception($"contour_curves source {which} plane {index}: closed {curve.IsClosed}, length {curve.GetLength()}, z {curve.PointAtStart.Z}");
+                        }
+                    }
+                }
+
+                JObject Contour(JArray ids, JArray normal, double spacing, int count) => ContourCurves(new JObject
+                {
+                    ["object_ids"] = ids,
+                    ["origin"] = new JArray { 0, 0, 2 },
+                    ["normal"] = normal,
+                    ["spacing"] = spacing,
+                    ["count"] = count
+                });
+                var solidOnly = new JArray { solidId.ToString() };
+                var zUp = new JArray { 0, 0, 1 };
+                var lineId = Track(doc.Objects.AddCurve(new LineCurve(new Point3d(300, 30, 0), new Point3d(300, 30, 10))));
+                Refused(() => Contour(new JArray { solidId.ToString(), lineId.ToString() }, zUp, 4, 2), "a curve as a source");
+                Refused(() => Contour(new JArray { solidId.ToString(), Guid.NewGuid().ToString() }, zUp, 4, 2), "an unknown id");
+                Refused(() => Contour(solidOnly, new JArray { 0, 0, 0 }, 4, 2), "a zero normal");
+                Refused(() => Contour(solidOnly, zUp, 0, 2), "a zero spacing");
+                Refused(() => Contour(solidOnly, zUp, 4, 0), "a count of 0");
+                Refused(() => Contour(solidOnly, zUp, 4, 201), "201 planes");
+
+                results["contour_curves"] = new JObject { ["status"] = "pass", ["curve_count"] = contoured["curve_count"] };
+                VisualUpdate("contour_curves through a box and an open surface");
+            }
+            catch (Exception e)
+            {
+                results["contour_curves"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+            }
+
+            if (!visualMode)
+            {
+                DeleteAdded(doc, typedIds);
+                if (typedGroup >= 0) doc.Groups.Delete(typedGroup);
+                foreach (int group in copyGroups) doc.Groups.Delete(group);
+                if (typedLayer >= 0) doc.Layers.Delete(typedLayer, true);
+            }
+        }
+
         // Test: boolean_union must reject a non-brep input instead of silently
         // deleting it. Two overlapping boxes plus a line: the union appended
         // every input to the delete list before extracting a brep, so under the

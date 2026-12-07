@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using Rhino;
 using Rhino.Display;
@@ -73,4 +74,93 @@ public partial class RhinoMCPFunctions
     // Locked as the user sees it: the object itself or the layer it sits on.
     private static bool IsObjectOrLayerLocked(RhinoDoc doc, RhinoObject obj) =>
         obj.IsLocked || doc.Layers[obj.Attributes.LayerIndex].IsLocked;
+
+    // A required [x, y, z] of finite numbers, or invalid_argument.
+    private static Vector3d RequireVector(JObject parameters, string name, string command)
+    {
+        if (parameters[name] is JArray array && array.Count == 3)
+        {
+            var values = new double[3];
+            bool ok = true;
+            for (int i = 0; i < 3 && ok; i++)
+            {
+                var token = array[i];
+                ok = token.Type == JTokenType.Integer || token.Type == JTokenType.Float;
+                if (ok)
+                {
+                    values[i] = token.ToObject<double>();
+                    ok = RhinoMath.IsValidDouble(values[i]);
+                }
+            }
+            if (ok) return new Vector3d(values[0], values[1], values[2]);
+        }
+        throw McpException.InvalidArgumentError(
+            $"{command} {name} must be [x, y, z] with three finite numbers",
+            $"Pass {name} as three numbers in world coordinates, for example [0, 0, 1].");
+    }
+
+    // A required finite number, or invalid_argument. Bounds are the caller's.
+    private static double RequireNumber(JObject parameters, string name, string command)
+    {
+        var token = parameters[name];
+        if (token != null && (token.Type == JTokenType.Integer || token.Type == JTokenType.Float))
+        {
+            double value = token.ToObject<double>();
+            if (RhinoMath.IsValidDouble(value)) return value;
+        }
+        throw McpException.InvalidArgumentError(
+            $"{command} {name} must be a finite number",
+            $"Pass {name} as a number in model units.");
+    }
+
+    // A required whole number, or invalid_argument. Bounds are the caller's.
+    private static long RequireInteger(JObject parameters, string name, string command)
+    {
+        var token = parameters[name];
+        if (token != null && token.Type == JTokenType.Integer)
+            return token.ToObject<long>();
+        throw McpException.InvalidArgumentError(
+            $"{command} {name} must be a whole number",
+            $"Pass {name} as an integer, for example 3.");
+    }
+
+    // A required list of one or more distinct object ids, resolved to document
+    // objects in the order given. Fails on the first id that is not a GUID
+    // (invalid_argument) or not in the document (not_found).
+    private static List<RhinoObject> RequireObjects(RhinoDoc doc, JObject parameters, string name, string command)
+    {
+        if (parameters[name] is not JArray array || array.Count == 0)
+            throw McpException.InvalidArgumentError(
+                $"{command} {name} must list at least one object id",
+                "Pass ids exactly as get_objects returns them.");
+
+        var seen = new HashSet<Guid>();
+        var objects = new List<RhinoObject>();
+        foreach (var token in array)
+        {
+            string text = token.Type == JTokenType.String ? token.ToString() : null;
+            var id = McpException.ParseGuid(text ?? token.ToString(Newtonsoft.Json.Formatting.None));
+            if (!seen.Add(id))
+                throw McpException.InvalidArgumentError(
+                    $"{command} {name} lists {id} more than once",
+                    "List each object id once.");
+            objects.Add(doc.Objects.FindId(id) ?? throw McpException.ObjectNotFound(id.ToString()));
+        }
+        return objects;
+    }
+
+    // Takes back the objects a handler added before it failed, so a failed call
+    // leaves nothing behind. ignoreModes also removes locked or hidden copies.
+    private static void DeleteAdded(RhinoDoc doc, IEnumerable<Guid> ids)
+    {
+        foreach (var id in ids)
+        {
+            var added = doc.Objects.FindId(id);
+            if (added != null)
+                doc.Objects.Delete(added, true, true);
+        }
+    }
+
+    private static JArray VectorArray(Vector3d vector) =>
+        new JArray { vector.X, vector.Y, vector.Z };
 }

@@ -341,6 +341,45 @@ fragmented section is marked `closed: false` with a perimeter and no fabricated
 area, so the numbers never overstate what was found. See
 `contracts/responses/section_profile_result.json`.
 
+### Typed Extrusion, Array and Contours
+
+Three commands cover a workflow agents otherwise script: a hollow extrusion,
+repeated elements and section curves. Each parses and validates every input and
+computes all new geometry in memory before the first `doc.Objects.Add*`. The
+dispatcher gives a mutating command one undo record but does not roll back on
+an exception, so a handler whose add fails midway deletes what it added
+(`DeleteAdded` in `Functions/_shared.cs`) and then throws.
+
+- `extrude_profile` (`Functions/ExtrudeProfile.cs`) extrudes an outer curve and
+  optional inner curves into one closed Brep. The loop checks are shared with
+  `create_planar_region` through `BuildPlanarProfile`
+  (`Functions/PlanarProfile.cs`), which returns the validated curves, the plane
+  and the single planar face. The solid is built with
+  `BrepFace.CreateExtrusion(path, cap: true)`. Two RhinoCommon behaviours are
+  handled explicitly: a path lying in the profile plane does not fail but
+  returns a flat Brep that still reports `IsValid` and `IsSolid`, so the
+  direction is checked against the plane normal at the document angle
+  tolerance before building; and the result faces inward when the path runs
+  along the face normal, so it is flipped to face outward. `volume` is always
+  positive.
+- `array_linear` (`Functions/ArrayLinear.cs`) copies objects at `k × step` for
+  `k = 1..count − 1`, at most 1000 copies per call. A copy duplicates its
+  source's attributes (layer, name, colour, material, user strings). Group
+  membership follows Rhino's Copy and Array commands: the copies made at one
+  step get new groups of their own, one per source group. The result is a flat
+  list of `{source_id, step_index, offset, id}` rows ordered by source, then
+  step.
+- `contour_curves` (`Functions/ContourCurves.cs`) intersects each surface,
+  polysurface or extrusion with up to 200 parallel planes using
+  `Intersection.BrepPlane` and adds the cuts as curves on the source's layer.
+  The fragments of one source and plane are joined with `Curve.JoinCurves` at
+  the model tolerance before they are counted, because a plane lying on a face
+  returns that face's boundary in open pieces. A plane that misses a source is
+  listed with an empty `curve_ids`; an open cut stays an open curve.
+  `section_profile` remains the read-only way to measure a section.
+
+See `docs/examples/typed-chimney-workflow.md` for the three chained.
+
 ### Schema Validation
 
 `server/src/rhinomcp/validation.py` validates tool parameters against
@@ -477,7 +516,7 @@ To add a command, the implementation must stay in sync across:
 
 ## Command Surface
 
-`contracts/protocol.json` defines 72 command types: 45 Rhino
+`contracts/protocol.json` defines 75 command types: 48 Rhino
 commands and 27 Grasshopper commands.
 
 ### Rhino Commands
@@ -494,7 +533,7 @@ commands and 27 Grasshopper commands.
 | Recovery after a timeout      | `get_last_change_result`                                                                                                                              |
 | File delivery                 | `save_document_copy`                                                                                                                                  |
 | Booleans                      | `boolean_union`, `boolean_difference`, `boolean_intersection`                                                                                         |
-| Curves and generated geometry | `loft`, `extrude_curve`, `sweep1`, `offset_curve`, `pipe`, `project_curve`, `intersect_curves`, `split_curve`                                         |
+| Curves and generated geometry | `loft`, `extrude_curve`, `sweep1`, `offset_curve`, `pipe`, `project_curve`, `intersect_curves`, `split_curve`, `extrude_profile`, `array_linear`, `contour_curves`                                         |
 
 ### Grasshopper Commands
 
