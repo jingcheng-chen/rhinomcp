@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "array_linear.json",
+  "title": "ArrayLinear Command",
+  "description": "Copy objects along a step vector. count is the total number of instances including the originals, so copies are made at offsets k × step for k = 1..count − 1. Copies keep the attributes and layer of their source. At most 1000 copies per call: number of object_ids × (count − 1).",
+  "type": "object",
+  "properties": {
+    "object_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/definitions.json#/$defs/guid"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Distinct objects to copy"
+    },
+    "step": {
+      "$ref": "../common/definitions.json#/$defs/vector3d",
+      "description": "Offset between neighbouring instances, in world coordinates. Must not be zero."
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 1001,
+      "description": "Total instances per object, originals included"
+    }
+  },
+  "required": [
+    "object_ids",
+    "step",
+    "count"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "object_ids": [
+        "12345678-1234-1234-1234-123456789012",
+        "12345678-1234-1234-1234-123456789013"
+      ],
+      "step": [
+        600,
+        0,
+        0
+      ],
+      "count": 7
+    }
+  ]
+}
