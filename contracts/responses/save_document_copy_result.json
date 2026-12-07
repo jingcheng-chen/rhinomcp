@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "save_document_copy_result.json",
+  "title": "SaveDocumentCopy Response",
+  "description": "The saved file and what reading it back found. archive is present only when the read-back succeeded; geometry_validity is reported separately, because an archive can read fine and still hold invalid geometry.",
+  "type": "object",
+  "properties": {
+    "path": { "type": "string", "minLength": 1, "description": "Resolved absolute path of the saved file on the Rhino host" },
+    "overwritten": { "type": "boolean", "description": "True when an existing file was replaced" },
+    "file_size_bytes": { "type": "integer", "minimum": 0 },
+    "archive": {
+      "type": "object",
+      "description": "Facts read back from the saved file",
+      "properties": {
+        "units": { "type": "string", "minLength": 1, "description": "Model unit system, e.g. Millimeters" },
+        "file_version": { "type": "integer", "minimum": 1, "description": "Rhino version of the archive format, e.g. 8" },
+        "object_count": { "type": "integer", "minimum": 0, "description": "Objects in the file, hidden ones included" },
+        "counts_by_type": {
+          "type": "object",
+          "description": "Object count per type, in the vocabulary get_context reports (BREP, CURVE, ...). Sums to object_count.",
+          "additionalProperties": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "required": ["units", "file_version", "object_count", "counts_by_type"],
+      "additionalProperties": false
+    },
+    "geometry_validity": {
+      "type": "object",
+      "description": "Validity of each object's geometry in the saved file. Open curves and open surfaces are valid.",
+      "properties": {
+        "valid_count": { "type": "integer", "minimum": 0 },
+        "invalid_count": { "type": "integer", "minimum": 0 },
+        "invalid_object_ids": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "../common/definitions.json#/$defs/guid" }
+        },
+        "invalid_ids_truncated": { "type": "boolean", "description": "True when invalid_count exceeds the ids listed" }
+      },
+      "required": ["valid_count", "invalid_count", "invalid_object_ids", "invalid_ids_truncated"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["path", "overwritten", "file_size_bytes", "archive", "geometry_validity"],
+  "additionalProperties": false
+}

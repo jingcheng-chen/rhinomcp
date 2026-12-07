@@ -1175,6 +1175,7 @@ def test_protocol_envelope():
         "execute_rhinoscript_python_code", "execute_rhinocommon_csharp_code",
         "capture_viewport", "set_camera", "zoom_to", "undo", "redo",
         "begin_undo_group", "end_undo_group", "get_last_change_result",
+        "save_document_copy",
         "boolean_union", "boolean_difference", "boolean_intersection",
         "loft", "extrude_curve", "create_planar_region", "sweep1", "offset_curve", "pipe",
         "project_curve", "intersect_curves", "split_curve",
@@ -1639,6 +1640,92 @@ def test_last_change_result_schema():
     return all_passed
 
 
+def test_save_document_copy_schemas():
+    """save_document_copy: a .3dm path with optional overwrite, and the read-back result."""
+    print("\n=== Testing save_document_copy ===")
+    all_passed = True
+
+    command = "commands/save_document_copy.json"
+    result = "responses/save_document_copy_result.json"
+    guid = "12345678-1234-1234-1234-123456789012"
+    saved = {
+        "path": "/Users/ada/Models/bracket.3dm",
+        "overwritten": False,
+        "file_size_bytes": 170345,
+        "archive": {
+            "units": "Millimeters", "file_version": 8, "object_count": 3,
+            "counts_by_type": {"BREP": 1, "SURFACE": 1, "CURVE": 1},
+        },
+        "geometry_validity": {
+            "valid_count": 3, "invalid_count": 0,
+            "invalid_object_ids": [], "invalid_ids_truncated": False,
+        },
+    }
+    empty = {
+        **saved,
+        "archive": {**saved["archive"], "object_count": 0, "counts_by_type": {}},
+        "geometry_validity": {**saved["geometry_validity"], "valid_count": 0},
+    }
+    invalid = {
+        **saved,
+        "geometry_validity": {
+            "valid_count": 2, "invalid_count": 1,
+            "invalid_object_ids": [guid], "invalid_ids_truncated": False,
+        },
+    }
+    cases = [
+        (command, {"path": "/Users/ada/Models/bracket.3dm"}, True, "path only"),
+        (command, {"path": "C:\\Models\\BRACKET.3DM", "overwrite": True}, True, "upper-case extension with overwrite"),
+        (command, {}, False, "no path"),
+        (command, {"overwrite": True}, False, "overwrite without a path"),
+        (command, {"path": "/Users/ada/Models/bracket.obj"}, False, "not a .3dm path"),
+        (command, {"path": "/Users/ada/Models/bracket.3dm.bak"}, False, ".3dm not at the end"),
+        (command, {"path": "/Users/ada/Models/bracket"}, False, "no extension"),
+        (command, {"path": 7}, False, "path not a string"),
+        (command, {"path": "/tmp/a.3dm", "overwrite": "yes"}, False, "overwrite not a boolean"),
+        (command, {"path": "/tmp/a.3dm", "selected_only": True}, False, "unknown field"),
+        (result, saved, True, "a saved document"),
+        (result, {**saved, "overwritten": True}, True, "a replaced file"),
+        (result, empty, True, "an empty document"),
+        (result, invalid, True, "an archive that reads back with invalid geometry"),
+        (result, {
+            **saved,
+            "geometry_validity": {
+                "valid_count": 0, "invalid_count": 80,
+                "invalid_object_ids": [guid] * 50, "invalid_ids_truncated": True,
+            },
+        }, True, "a truncated invalid id list"),
+        (result, {k: v for k, v in saved.items() if k != "archive"}, False, "no read-back facts"),
+        (result, {k: v for k, v in saved.items() if k != "geometry_validity"}, False, "no validity"),
+        (result, {k: v for k, v in saved.items() if k != "overwritten"}, False, "no overwritten flag"),
+        (result, {**saved, "archive": {**saved["archive"], "object_count": -1}}, False, "negative object count"),
+        (result, {**saved, "archive": {**saved["archive"], "counts_by_type": {"BREP": "1"}}}, False, "a count that is not a number"),
+        (result, {
+            **saved,
+            "geometry_validity": {**invalid["geometry_validity"], "invalid_object_ids": [guid] * 51},
+        }, False, "more than 50 invalid ids"),
+        (result, {
+            **saved,
+            "geometry_validity": {**invalid["geometry_validity"], "invalid_object_ids": ["box"]},
+        }, False, "an invalid id that is not a guid"),
+        (result, {**saved, "document_path": "/x.3dm"}, False, "unknown field"),
+    ]
+    for path, example, should_pass, label in cases:
+        ok = not list(Draft202012Validator(load_schema_with_refs(path)).iter_errors(example))
+        if ok == should_pass:
+            print(f"  {'PASS' if should_pass else 'CORRECTLY REJECTED'}: {path} {label}")
+        else:
+            print(f"  FAIL: {path} {label} ({'rejected' if should_pass else 'accepted'})")
+            all_passed = False
+
+    for example in json.load(open(CONTRACTS_DIR / command))["examples"]:
+        if list(Draft202012Validator(load_schema_with_refs(command)).iter_errors(example)):
+            print(f"  FAIL: {command} example {example} rejected")
+            all_passed = False
+
+    return all_passed
+
+
 def main():
     """Run all tests."""
     print("RhinoMCP Schema Validation Tests")
@@ -1664,6 +1751,7 @@ def main():
     results.append(("camera commands", test_camera_schemas()))
     results.append(("undo group commands", test_undo_group_schemas()))
     results.append(("get_last_change_result", test_last_change_result_schema()))
+    results.append(("save_document_copy", test_save_document_copy_schemas()))
     test_sweep_planar_cap_schema()
     results.append(("sweep planar caps", True))
 

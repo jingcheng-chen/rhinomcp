@@ -361,6 +361,34 @@ the owner's next change then carries an `_undo_group` block saying so. `end_undo
 
 </details>
 
+<details>
+<summary>Save the model as a file</summary>
+
+`save_document_copy` writes a `.3dm` copy of the open document and reads the saved file back, so
+the assistant can hand over a file and say what is in it. It works with the script tools disabled.
+The document in Rhino keeps its own path, name and selection.
+
+```json
+{"type": "save_document_copy", "params": {"path": "/Users/ada/Models/bracket.3dm"}}
+```
+
+```json
+{
+  "path": "/Users/ada/Models/bracket.3dm",
+  "overwritten": false,
+  "file_size_bytes": 170345,
+  "archive": {"units": "Millimeters", "file_version": 8, "object_count": 3, "counts_by_type": {"BREP": 1, "SURFACE": 1, "CURVE": 1}},
+  "geometry_validity": {"valid_count": 3, "invalid_count": 0, "invalid_object_ids": [], "invalid_ids_truncated": false}
+}
+```
+
+`path` is an absolute path on the machine Rhino runs on. That is not your MCP client's machine when
+`RHINO_MCP_HOST` points to another host. The folder must exist. An existing file is kept and the
+call is refused unless you pass `overwrite: true`. The copy is written beside the destination and
+moved into place only after it reads back, so a failed save leaves an existing file unchanged.
+
+</details>
+
 ## Example prompts
 
 > Create 6×6×6 boxes on a 10-unit grid from the origin, sizes ramping from 1 to 5,
@@ -404,6 +432,7 @@ the owner's next change then carries an `_undo_group` block saying so. `end_undo
 | `undo` / `redo`                                                                                               | Undo and redo                                          |
 | `begin_undo_group` / `end_undo_group`                                                                         | Make several edits one undo step                       |
 | `get_last_change_result`                                                                                      | What your last change did, after a timeout             |
+| `save_document_copy`                                                                                          | Save a verified `.3dm` copy to a path on the Rhino host |
 
 </details>
 

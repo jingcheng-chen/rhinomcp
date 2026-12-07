@@ -4,6 +4,63 @@ Server and plugin share one version. Update them together: the server sends
 commands the matching plugin understands, and an older plugin silently ignores
 parameters it does not know.
 
+## 0.5.3 — unreleased (prepared 2026-12-06)
+
+Saving the model as a file without a script. An agent can now deliver a `.3dm`
+and check what is in it with script execution disabled. Everything is
+additive; against a plugin older than 0.5.3 the server refuses the new command
+with update advice.
+
+### Server (`rhinomcp` on PyPI)
+
+- New `save_document_copy` tool (#111): writes a `.3dm` copy of the active
+  document to an absolute `path` and verifies it by reading the saved archive
+  back. The path is local to the machine Rhino runs on, which is not the MCP
+  client's machine when `RHINO_MCP_HOST` points elsewhere. An existing file is
+  kept and the call refused unless `overwrite` is true. Annotated not
+  read-only and destructive, because `overwrite` can replace a file. Requires
+  plugin 0.5.3.
+- The result has `path`, `overwritten`, `file_size_bytes`, an `archive` block
+  read back from the file (`units`, `file_version`, `object_count`,
+  `counts_by_type`) and a separate `geometry_validity` block (`valid_count`,
+  `invalid_count`, at most 50 `invalid_object_ids`, `invalid_ids_truncated`).
+  An archive can read back fine and still hold invalid geometry. Open curves
+  and open surfaces are valid.
+- `save_document_copy` waits at least 60 seconds, like the other long-running
+  commands. It is never retried after a dropped connection: a second save
+  without `overwrite` would be refused by the file the first one wrote. Its
+  `timeout` error does not point at `get_last_change_result`, which does not
+  report saves.
+- Version tables: `save_document_copy` in `COMMANDS_SINCE`.
+
+### Plugin (`rhinomcp` on Yak)
+
+- `save_document_copy` validates the path (absolute, ends in `.3dm`, folder
+  exists, not a folder itself, a leading `~` is refused), writes the copy to a
+  staging file beside the destination, reads it back with `File3dm.Read`, and
+  only then moves it into place. A failed write or read-back leaves an
+  existing destination unchanged, and the staging file is always removed.
+- The document keeps its path, name, modified flag and selection, and the
+  save opens no undo record. The command is marked `ReadOnly`, so
+  `describe_capabilities` lists it as `read_only` and it is not kept as a last
+  change result.
+- `counts_by_type` uses the type names `get_context` and `get_objects` report.
+  Instance definition geometry is not counted. Hidden objects are in the file
+  and are counted, so `object_count` can exceed the one `get_context` reports.
+- Refusals carry a code and one sentence of guidance: `invalid_argument` for
+  a bad path or an existing file without `overwrite`, `not_found` for a
+  missing folder, `rhino_error` for a denied or locked write and for a failed
+  read-back.
+- `mcptest` covers the save: refusal without `overwrite` keeps the first
+  file's bytes, `overwrite` replaces it, bad paths are refused, no staging
+  file is left, and the document's path, name, modified flag and selection are
+  unchanged.
+
+### Contracts
+
+- `commands/save_document_copy.json`, `responses/save_document_copy_result.json`,
+  and `save_document_copy` in the `protocol.json` command enum.
+
 ## 0.5.2 — unreleased (prepared 2026-11-12)
 
 Undo groups: one Undo can take back a whole multi-step change instead of one

@@ -104,22 +104,29 @@ public partial class RhinoMCPFunctions
         return result;
     }
 
-    private string GetNormalizedType(RhinoObject obj)
+    private string GetNormalizedType(RhinoObject obj) => GetNormalizedType(obj.Geometry, obj.ObjectType);
+
+    // The same vocabulary for geometry that is not in a document, such as the
+    // objects of a .3dm archive read back from disk.
+    private string GetNormalizedType(Rhino.Geometry.GeometryBase geometry) =>
+        GetNormalizedType(geometry, geometry.ObjectType);
+
+    private static string GetNormalizedType(Rhino.Geometry.GeometryBase geometry, ObjectType objectType)
     {
-        if (obj.Geometry is Rhino.Geometry.Point) return "POINT";
-        if (obj.Geometry is Rhino.Geometry.LineCurve) return "LINE";
-        if (obj.Geometry is Rhino.Geometry.PolylineCurve) return "POLYLINE";
-        if (obj.Geometry is Rhino.Geometry.ArcCurve arc)
+        if (geometry is Rhino.Geometry.Point) return "POINT";
+        if (geometry is Rhino.Geometry.LineCurve) return "LINE";
+        if (geometry is Rhino.Geometry.PolylineCurve) return "POLYLINE";
+        if (geometry is Rhino.Geometry.ArcCurve arc)
         {
             if (arc.Arc.IsCircle) return "CIRCLE";
             return "ARC";
         }
-        if (obj.Geometry is Rhino.Geometry.Curve) return "CURVE";
-        if (obj.Geometry is Rhino.Geometry.Extrusion) return "EXTRUSION";
-        if (obj.Geometry is Rhino.Geometry.Brep) return "BREP";
-        if (obj.Geometry is Rhino.Geometry.Surface) return "SURFACE";
-        if (obj.Geometry is Rhino.Geometry.Mesh) return "MESH";
-        return obj.ObjectType.ToString().ToUpper();
+        if (geometry is Rhino.Geometry.Curve) return "CURVE";
+        if (geometry is Rhino.Geometry.Extrusion) return "EXTRUSION";
+        if (geometry is Rhino.Geometry.Brep) return "BREP";
+        if (geometry is Rhino.Geometry.Surface) return "SURFACE";
+        if (geometry is Rhino.Geometry.Mesh) return "MESH";
+        return objectType.ToString().ToUpper();
     }
 
     private JArray BuildLayerHierarchy(RhinoDoc doc, Dictionary<int, int> layerCounts)

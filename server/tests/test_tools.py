@@ -2496,3 +2496,39 @@ class TestGetLastChangeResult:
 
         assert get_last_change_result(ctx=None) == answer
         mock_conn.send_command.assert_called_once_with("get_last_change_result")
+
+
+class TestSaveDocumentCopy:
+    """save_document_copy sends the path, and overwrite only when asked."""
+
+    def _conn(self, mock_get_conn):
+        mock_conn = MagicMock()
+        mock_conn.send_command.return_value = {"path": "/models/a.3dm", "overwritten": False}
+        mock_get_conn.return_value = mock_conn
+        return mock_conn
+
+    @patch("rhinomcp.tools.save_document_copy.get_rhino_connection")
+    def test_it_sends_the_path_and_returns_the_answer(self, mock_get_conn):
+        from rhinomcp.tools.save_document_copy import save_document_copy
+
+        mock_conn = self._conn(mock_get_conn)
+
+        assert save_document_copy(ctx=None, path="/models/a.3dm") == {
+            "path": "/models/a.3dm",
+            "overwritten": False,
+        }
+        mock_conn.send_command.assert_called_once_with(
+            "save_document_copy", {"path": "/models/a.3dm"}
+        )
+
+    @patch("rhinomcp.tools.save_document_copy.get_rhino_connection")
+    def test_overwrite_is_sent_when_asked_for(self, mock_get_conn):
+        from rhinomcp.tools.save_document_copy import save_document_copy
+
+        mock_conn = self._conn(mock_get_conn)
+
+        save_document_copy(ctx=None, path="/models/a.3dm", overwrite=True)
+
+        mock_conn.send_command.assert_called_once_with(
+            "save_document_copy", {"path": "/models/a.3dm", "overwrite": True}
+        )

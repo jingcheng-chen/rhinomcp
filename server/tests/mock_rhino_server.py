@@ -16,6 +16,7 @@ Or in tests:
 """
 
 import json
+import os
 import socket
 import threading
 import time
@@ -146,6 +147,8 @@ class MockRhinoServer:
         # Each session's last change result, oldest first.
         self.last_changes: Dict[str, Dict[str, Any]] = {}
         self.document_name = "mock.3dm"
+        # Makes save_document_copy fail at its read-back step.
+        self.fail_save_read_back = False
 
         # Mock document state
         self.objects: Dict[str, Dict[str, Any]] = {}
@@ -359,6 +362,7 @@ class MockRhinoServer:
         "begin_undo_group": (0, 5, 2),
         "end_undo_group": (0, 5, 2),
         "get_last_change_result": (0, 5, 2),
+        "save_document_copy": (0, 5, 3),
     }
 
     # How many sessions' last change results the plugin keeps.
@@ -396,6 +400,7 @@ class MockRhinoServer:
             "begin_undo_group": self._begin_undo_group,
             "end_undo_group": self._end_undo_group,
             "get_last_change_result": self._get_last_change_result,
+            "save_document_copy": self._save_document_copy,
             "boolean_union": self._boolean_union,
             "boolean_difference": self._boolean_difference,
             "boolean_intersection": self._boolean_intersection,
@@ -464,6 +469,116 @@ class MockRhinoServer:
             f"Last change by this session: '{kept['command']}', {response['status']}."
         )
         return answer
+
+    SAVE_COPY_INVALID_ID_CAP = 50
+
+    def _save_document_copy(self, params: Dict) -> Dict:
+        """Write a small stand-in file for the document, with SaveDocumentCopy.cs's
+        refusals and its stage, read back, publish order. An object with
+        "valid": False stands in for invalid geometry. Setting
+        fail_save_read_back makes the read-back fail after the staging write."""
+        path = params.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise MockRhinoError(
+                "invalid_argument",
+                "save_document_copy needs a path",
+                "Pass path as an absolute .3dm path on the Rhino host, for example "
+                "/Users/name/Models/part.3dm.",
+            )
+        if path.startswith("~"):
+            raise MockRhinoError(
+                "invalid_argument",
+                f"Path '{path}' starts with ~, which is not expanded on the Rhino host",
+                "Pass the full absolute path, for example /Users/name/Models/part.3dm.",
+            )
+        if not os.path.isabs(path):
+            raise MockRhinoError(
+                "invalid_argument",
+                f"Path '{path}' is not an absolute path on the Rhino host",
+                "Pass an absolute path such as /Users/name/Models/part.3dm or "
+                "C:\\Models\\part.3dm.",
+            )
+        if not path.lower().endswith(".3dm"):
+            raise MockRhinoError(
+                "invalid_argument",
+                f"Path '{path}' does not end in .3dm",
+                "Pass a path that ends in .3dm; this command writes Rhino's native "
+                "format only.",
+            )
+        destination = os.path.abspath(path)
+        directory = os.path.dirname(destination)
+        if not os.path.isdir(directory):
+            raise MockRhinoError(
+                "not_found",
+                f"Folder '{directory}' does not exist on the Rhino host",
+                "Pass a path inside an existing folder on the machine Rhino runs on; "
+                "this command does not create folders.",
+            )
+        if os.path.isdir(destination):
+            raise MockRhinoError(
+                "invalid_argument",
+                f"Path '{destination}' is a folder on the Rhino host, not a file",
+                "Pass a file path that ends in .3dm.",
+            )
+        overwrite = bool(params.get("overwrite"))
+        overwritten = os.path.exists(destination)
+        if overwritten and not overwrite:
+            raise MockRhinoError(
+                "invalid_argument",
+                f"File '{destination}' already exists on the Rhino host; it was left "
+                "unchanged",
+                "Pass overwrite=true to replace it, or choose another path.",
+            )
+
+        stem = os.path.splitext(os.path.basename(destination))[0]
+        staging = os.path.join(directory, f"{stem}.{uuid.uuid4().hex[:8]}.staging.3dm")
+        try:
+            document = [
+                {"id": oid, "type": obj.get("type", "UNKNOWN"), "valid": obj.get("valid", True)}
+                for oid, obj in self.objects.items()
+            ]
+            with open(staging, "w", encoding="utf-8") as f:
+                json.dump({"units": "Millimeters", "objects": document}, f)
+
+            if self.fail_save_read_back:
+                raise MockRhinoError(
+                    "rhino_error",
+                    f"The copy written for '{destination}' on the Rhino host could not "
+                    "be read back: the written file is not a readable .3dm archive. "
+                    "Nothing was published and any existing file was left unchanged",
+                    "Retry once; if it fails again, save to another folder on the "
+                    "Rhino host and check its free space.",
+                )
+            with open(staging, encoding="utf-8") as f:
+                read_back = json.load(f)
+
+            counts: Dict[str, int] = {}
+            for obj in read_back["objects"]:
+                counts[obj["type"]] = counts.get(obj["type"], 0) + 1
+            invalid = [obj["id"] for obj in read_back["objects"] if not obj["valid"]]
+            listed = invalid[: self.SAVE_COPY_INVALID_ID_CAP]
+
+            os.replace(staging, destination)
+            return {
+                "path": destination,
+                "overwritten": overwritten,
+                "file_size_bytes": os.path.getsize(destination),
+                "archive": {
+                    "units": read_back["units"],
+                    "file_version": 8,
+                    "object_count": len(read_back["objects"]),
+                    "counts_by_type": counts,
+                },
+                "geometry_validity": {
+                    "valid_count": len(read_back["objects"]) - len(invalid),
+                    "invalid_count": len(invalid),
+                    "invalid_object_ids": listed,
+                    "invalid_ids_truncated": len(invalid) > len(listed),
+                },
+            }
+        finally:
+            if os.path.exists(staging):
+                os.remove(staging)
 
     def _run_command_once(self, command: Dict[str, Any]) -> Dict[str, Any]:
         """Process a command and return a response."""

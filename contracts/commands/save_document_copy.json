@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "save_document_copy.json",
+  "title": "SaveDocumentCopy Command",
+  "description": "Write a .3dm copy of the active document to a path on the Rhino host and verify it by reading the archive back. The document keeps its own path, name, modified flag and selection.",
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "pattern": "\\.3[dD][mM]$",
+      "description": "Absolute path on the machine Rhino runs on, ending in .3dm. Its folder must exist. A leading ~ is not expanded."
+    },
+    "overwrite": {
+      "type": "boolean",
+      "default": false,
+      "description": "Replace an existing file at path. Without it an existing file is kept and the command is refused."
+    }
+  },
+  "required": ["path"],
+  "additionalProperties": false,
+  "examples": [
+    { "path": "/Users/ada/Models/bracket.3dm" },
+    { "path": "C:\\Models\\bracket.3dm", "overwrite": true }
+  ]
+}
