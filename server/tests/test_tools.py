@@ -2373,7 +2373,6 @@ class TestGrasshopperTools:
             "gh_set_parameter_value",
             {
                 "value": 7.5,
-                "input_index": 0,
                 "nickname": "Radius",
                 "input_name": "R",
                 "min": 0,
@@ -2383,7 +2382,97 @@ class TestGrasshopperTools:
         )
         assert calls[3][0] == (
             "gh_get_parameter_value",
-            {"output_index": 0, "max_items": 12, "instance_id": "circle-id", "output_name": "C"},
+            {"max_items": 12, "instance_id": "circle-id", "output_name": "C"},
+        )
+
+    @patch("rhinomcp.tools._grasshopper_common.get_rhino_connection")
+    def test_gh_parameter_name_does_not_send_default_index(self, mock_get_conn):
+        from rhinomcp.tools.grasshopper_parameters import (
+            gh_get_parameter_value,
+            gh_set_parameter_value,
+        )
+
+        mock_conn = MagicMock()
+        mock_conn.send_command.return_value = {"success": True}
+        mock_get_conn.return_value = mock_conn
+
+        gh_set_parameter_value(
+            ctx=None,
+            nickname="Radius",
+            value=7.5,
+            input_name="R",
+        )
+        gh_get_parameter_value(
+            ctx=None,
+            instance_id="circle-id",
+            output_name="C",
+        )
+
+        calls = mock_conn.send_command.call_args_list
+        set_payload = calls[0][0][1]
+        get_payload = calls[1][0][1]
+        assert set_payload == {
+            "value": 7.5,
+            "nickname": "Radius",
+            "input_name": "R",
+        }
+        assert "input_index" not in set_payload
+        assert get_payload == {
+            "max_items": 100,
+            "instance_id": "circle-id",
+            "output_name": "C",
+        }
+        assert "output_index" not in get_payload
+
+    @patch("rhinomcp.tools._grasshopper_common.get_rhino_connection")
+    def test_gh_parameter_index_and_default_selection_are_preserved(self, mock_get_conn):
+        from rhinomcp.tools.grasshopper_parameters import (
+            gh_get_parameter_value,
+            gh_set_parameter_value,
+        )
+
+        mock_conn = MagicMock()
+        mock_conn.send_command.return_value = {"success": True}
+        mock_get_conn.return_value = mock_conn
+
+        gh_set_parameter_value(
+            ctx=None,
+            nickname="Radius",
+            value=2,
+            input_index=2,
+        )
+        gh_set_parameter_value(
+            ctx=None,
+            nickname="Radius",
+            value=3,
+        )
+        gh_get_parameter_value(
+            ctx=None,
+            instance_id="circle-id",
+            output_index=1,
+            max_items=12,
+        )
+        gh_get_parameter_value(
+            ctx=None,
+            instance_id="circle-id",
+        )
+
+        calls = mock_conn.send_command.call_args_list
+        assert calls[0][0] == (
+            "gh_set_parameter_value",
+            {"value": 2, "input_index": 2, "nickname": "Radius"},
+        )
+        assert calls[1][0] == (
+            "gh_set_parameter_value",
+            {"value": 3, "input_index": 0, "nickname": "Radius"},
+        )
+        assert calls[2][0] == (
+            "gh_get_parameter_value",
+            {"output_index": 1, "max_items": 12, "instance_id": "circle-id"},
+        )
+        assert calls[3][0] == (
+            "gh_get_parameter_value",
+            {"output_index": 0, "max_items": 100, "instance_id": "circle-id"},
         )
 
 

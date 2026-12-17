@@ -29,14 +29,21 @@ def gh_set_parameter_value(
     max: Optional[float] = None,
     decimals: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Set a slider, toggle, panel, value list, or regular input parameter value."""
-    params: Dict[str, Any] = {"value": value, "input_index": input_index}
+    """Set a slider, toggle, panel, value list, or regular input parameter value.
+
+    Select the input by input_name (or nickname) or by input_index. When
+    input_name is given it takes precedence and input_index is not sent;
+    otherwise input_index selects the input (default 0).
+    """
+    params: Dict[str, Any] = {"value": value}
+    if input_name:
+        params["input_name"] = input_name
+    else:
+        params["input_index"] = input_index
     if instance_id:
         params["instance_id"] = instance_id
     if nickname:
         params["nickname"] = nickname
-    if input_name:
-        params["input_name"] = input_name
     if min is not None:
         params["min"] = min
     if max is not None:
@@ -63,12 +70,19 @@ def gh_get_parameter_value(
     output_name: Optional[str] = None,
     max_items: int = 100,
 ) -> Dict[str, Any]:
-    """Read structured data from a Grasshopper output parameter."""
-    params: Dict[str, Any] = {"output_index": output_index, "max_items": max_items}
+    """Read structured data from a Grasshopper output parameter.
+
+    Select the output by output_name or by output_index. When output_name is
+    given it takes precedence and output_index is not sent; otherwise
+    output_index selects the output (default 0).
+    """
+    params: Dict[str, Any] = {"max_items": max_items}
+    if output_name:
+        params["output_name"] = output_name
+    else:
+        params["output_index"] = output_index
     if instance_id:
         params["instance_id"] = instance_id
     if nickname:
         params["nickname"] = nickname
-    if output_name:
-        params["output_name"] = output_name
     return send_grasshopper_command("gh_get_parameter_value", params)

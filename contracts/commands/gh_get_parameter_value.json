@@ -10,8 +10,8 @@
       "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
     },
     "nickname": { "type": "string", "minLength": 1 },
-    "output_index": { "type": "integer", "minimum": 0, "default": 0 },
-    "output_name": { "type": "string", "minLength": 1 },
+    "output_index": { "type": "integer", "minimum": 0, "default": 0, "description": "Output parameter index used when output_name is not given." },
+    "output_name": { "type": "string", "minLength": 1, "description": "Output parameter name or nickname; when given it takes precedence and output_index is not sent." },
     "max_items": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 100 }
   },
   "oneOf": [
