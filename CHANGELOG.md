@@ -32,6 +32,10 @@ with update advice.
   `timeout` error does not point at `get_last_change_result`, which does not
   report saves.
 - Version tables: `save_document_copy` in `COMMANDS_SINCE`.
+- `gh_get_parameter_value` and `gh_set_parameter_value` no longer send the
+  default `output_index`/`input_index` when `output_name`/`input_name` is
+  given. The named selector takes precedence instead of being overridden by
+  index 0 in the plugin; without a name the default index behavior is unchanged.
 
 ### Plugin (`rhinomcp` on Yak)
 
