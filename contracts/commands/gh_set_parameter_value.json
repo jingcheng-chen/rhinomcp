@@ -11,8 +11,8 @@
     },
     "nickname": { "type": "string", "minLength": 1 },
     "value": {},
-    "input_index": { "type": "integer", "minimum": 0, "default": 0 },
-    "input_name": { "type": "string", "minLength": 1 },
+    "input_index": { "type": "integer", "minimum": 0, "default": 0, "description": "Input parameter index used when input_name is not given." },
+    "input_name": { "type": "string", "minLength": 1, "description": "Input parameter name or nickname; when given it takes precedence and input_index is not sent." },
     "min": { "type": "number" },
     "max": { "type": "number" },
     "decimals": { "type": "integer", "minimum": 0, "maximum": 12 }
