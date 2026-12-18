@@ -32,32 +32,90 @@ def test_suffix_changes_only_description(tmp_path):
     asyncio.run(check())
 
 
-def row(arm, calls, verdict="pass", failed=0):
+def row(arm, calls, verdict="pass", failed=0, findings=None, run_id=None):
     return {
+        "id": run_id or f"{arm}-{calls}-{verdict}-{failed}",
         "family": "primitives",
         "arm": arm,
         "task_verdict": verdict,
         "elapsed_seconds": 1,
         "metrics": {"mcp_attempts": calls, "failed_calls": failed},
+        "flaws": {"findings": list(findings or [])},
     }
 
 
 def test_faster_failure_is_not_improvement():
-    result = summarize([row("baseline", 5), row("candidate", 1, "fail")], 2)
-    assert result["status"] == "criterion_not_met"
+    result = summarize(
+        [
+            row("baseline", 5, run_id="b1"),
+            row("baseline", 5, run_id="b2"),
+            row("candidate", 1, "fail", run_id="c1"),
+            row("candidate", 1, "fail", run_id="c2"),
+        ],
+        4,
+    )
+    assert result["status"] == "rejected"
     assert result["promotion_authorized"] is False
 
 
 def test_incomplete_and_regression_cannot_pass():
     assert summarize([row("baseline", 5)], 2)["status"] == "incomplete"
     assert (
-        summarize([row("baseline", 5), row("candidate", 3, failed=1)], 2)["status"]
-        == "criterion_not_met"
+        summarize(
+            [
+                row("baseline", 5, run_id="b1"),
+                row("baseline", 5, run_id="b2"),
+                row("candidate", 3, run_id="c1"),
+                row(
+                    "candidate",
+                    3,
+                    failed=1,
+                    findings=[
+                        {
+                            "category": "failed_call",
+                            "subtype": "missing_layer",
+                            "call_ids": ["x"],
+                        }
+                    ],
+                    run_id="c2",
+                ),
+            ],
+            4,
+        )["status"]
+        == "inconclusive"
     )
     assert (
-        summarize([row("baseline", 5), row("candidate", 3)], 2)["status"]
-        == "criterion_met"
+        summarize(
+            [
+                row("baseline", 5, run_id="b1"),
+                row("baseline", 5, run_id="b2"),
+                row("candidate", 3, run_id="c1"),
+                row("candidate", 3, run_id="c2"),
+            ],
+            4,
+        )["status"]
+        == "benefit_observed"
     )
+
+
+def test_two_pairs_split_by_family_under_keep_rule_v2():
+    findings = [
+        {
+            "category": "failed_call",
+            "subtype": "host_execution_refusal",
+            "call_ids": ["blocked"],
+        }
+    ]
+    rows = [
+        row("baseline", 5, run_id="b1"),
+        row("baseline", 5, run_id="b2"),
+        row("candidate", 3, failed=1, findings=findings, run_id="c1"),
+        row("candidate", 3, run_id="c2"),
+    ]
+    result = summarize(rows, 4)
+    assert result["status"] == "benefit_observed"
+    assert result["families"]["primitives"]["candidate"]["gateway_failed_calls"] == 1
+    assert result["families"]["primitives"]["candidate"]["non_gateway_failed_calls"] == 0
 
 
 def test_explicit_agent_reaches_cli_without_other_config(tmp_path, monkeypatch):

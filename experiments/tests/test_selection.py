@@ -165,6 +165,7 @@ def evidence(tmp_path, monkeypatch):
             "task_verdict": status,
             "metrics": {"mcp_attempts": 4, "failed_calls": 0},
             "elapsed_seconds": 10,
+            "flaws": {"findings": []},
         }
         rows.append(row)
         child = run / step["name"]
