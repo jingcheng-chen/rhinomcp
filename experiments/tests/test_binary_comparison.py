@@ -19,6 +19,7 @@ def rows(plan):
             "task_verdict": "pass",
             "metrics": {"mcp_attempts": 4, "failed_calls": 0},
             "elapsed_seconds": 10,
+            "flaws": {"findings": []},
         }
         for s in plan
     ]
@@ -45,7 +46,7 @@ def test_pooled_success_cannot_hide_another_task_regression():
     result = bc.summarize(data, plan)
     assert result["tasks"]["a"]["observed_benefit"]
     assert result["tasks"]["b"]["correctness_regression"]
-    assert result["status"] == "no_benefit_established"
+    assert result["status"] == "rejected"
     assert result["promotion_authorized"] is False
 
 
@@ -55,10 +56,78 @@ def test_failed_fast_cannot_pass_but_correctness_gain_is_reported():
     data[1]["metrics"]["mcp_attempts"] = 1
     data[2]["metrics"]["mcp_attempts"] = 1
     data[1]["task_verdict"] = "fail"
-    assert bc.summarize(data, plan)["status"] == "no_benefit_established"
+    assert bc.summarize(data, plan)["status"] == "rejected"
     data = rows(plan)
     data[0]["task_verdict"] = "fail"
     assert bc.summarize(data, plan)["status"] == "benefit_observed"
+
+
+def test_gateway_refusals_are_observations_not_failed_call_gate(monkeypatch):
+    plan = bc.schedule(suite())
+    data = rows(plan)
+    for index, row in enumerate(data):
+        if row["arm"] == "candidate":
+            row["metrics"]["mcp_attempts"] = 3
+            row["metrics"]["failed_calls"] = 3
+            row["flaws"]["findings"] = [
+                {
+                    "category": "failed_call",
+                    "subtype": "host_component_refusal",
+                    "call_ids": [f"{row['id']}-{n}"],
+                }
+                for n in range(3)
+            ]
+    result = bc.summarize(data, plan)
+    assert result["status"] == "benefit_observed"
+    assert result["verdict"] == "keep"
+    assert result["acceptance"] == "correctness_then_calls_v2"
+    assert result["tasks"]["a"]["candidate"]["failed_calls"] == 6
+    assert result["tasks"]["a"]["candidate"]["non_gateway_failed_calls"] == 0
+    assert result["tasks"]["a"]["failed_call_gate"] == "pass"
+
+
+def test_one_non_gateway_failure_is_inconclusive_and_extends_to_four_pairs():
+    plan = bc.schedule(suite())
+    data = rows(plan)
+    candidate = next(r for r in data if r["arm"] == "candidate")
+    candidate["metrics"]["mcp_attempts"] = 3
+    candidate["metrics"]["failed_calls"] = 1
+    candidate["flaws"]["findings"] = [
+        {
+            "category": "failed_call",
+            "subtype": "missing_layer",
+            "call_ids": ["one-real-failure"],
+        }
+    ]
+    result = bc.summarize(data, plan)
+    assert result["status"] == "inconclusive"
+    assert bc.extension_eligible(result)
+    contract = {
+        "acceptance": "correctness_then_calls_v2",
+        "repeats": 2,
+        "id": "trial",
+    }
+    extended = bc.extension_contract(contract)
+    assert extended["repeats"] == 4
+    assert contract["repeats"] == 2
+    with pytest.raises(ValueError, match="Only a two-pair"):
+        bc.extension_contract(extended)
+    four = bc.schedule(suite(), 4)
+    assert len(four) == len(plan) * 2
+    assert [s["pair"] for s in four].count(1) == 4
+    assert [s["arm"] for s in four[:4]] == [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline",
+    ]
+    extended_rows = rows(four)
+    for index, row in enumerate(extended_rows):
+        if row["arm"] == "candidate":
+            row["metrics"]["mcp_attempts"] = 3
+    extended_result = bc.summarize(extended_rows, four)
+    assert extended_result["pairs"] == 4
+    assert extended_result["status"] == "benefit_observed"
 
 
 def setup_run(tmp_path):
