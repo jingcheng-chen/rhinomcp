@@ -32,6 +32,16 @@ with update advice.
   `timeout` error does not point at `get_last_change_result`, which does not
   report saves.
 - Version tables: `save_document_copy` in `COMMANDS_SINCE`.
+- `gh_build_graph` `values` entries now expose their structured shape to MCP
+  clients: `target` and `value` are required, optional `input_name`,
+  `input_index`, `min`, `max` and `decimals` carry descriptions and bounds,
+  and unexpected nested keys are refused by tool validation before reaching
+  the plugin. When `input_name` is given, the wrapper omits `input_index` so
+  the named port wins. The contract and docstring document value targets,
+  including that writing a component input replaces its existing sources.
+- The remaining `gh_build_graph` value-target semantics already present in the
+  plugin are unchanged; issue #94's component-level `value` behavior was fixed
+  separately by PR #102.
 
 ### Plugin (`rhinomcp` on Yak)
 
