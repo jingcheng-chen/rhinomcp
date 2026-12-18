@@ -83,7 +83,7 @@
       "default": []
     },
     "values": {
-      "description": "Optional post-create value updates. target usually references a component alias.",
+      "description": "Optional post-create value writes. Each entry writes one value to one object: target selects the object (an alias from components is preferred; a persisted alias, Grasshopper instance GUID or nickname also resolves), value is the data, and a control target (Number Slider, Boolean Toggle, Panel, Value List or floating parameter) sets the control itself. For a component with inputs, use input_name (preferred) or input_index (default 0) to choose the input port; writing an input replaces its existing incoming sources. Number Slider entries may also set min, max and decimals.",
       "type": "array",
       "items": { "$ref": "#/$defs/value_update" },
       "default": []
@@ -240,12 +240,24 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "target": { "$ref": "#/$defs/selector" },
-        "value": {
-          "description": "Value to apply. Sliders accept numbers and may also use min/max/decimals; toggles accept booleans; panels accept strings."
+        "target": {
+          "$ref": "#/$defs/selector",
+          "description": "Object to write to: alias from components (preferred), persisted alias, Grasshopper instance GUID, or nickname. This selects the object, not its input port."
         },
-        "input_index": { "type": "integer", "minimum": 0 },
-        "input_name": { "type": "string", "minLength": 1 },
+        "value": {
+          "description": "Value to apply. A control target sets itself: slider numbers (with optional min/max/decimals), toggle booleans, panel strings, value-list item name or index, floating-parameter data or list. A component input target writes into the input chosen by input_name/input_index and replaces its existing sources."
+        },
+        "input_index": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "Input port index on a component target, used when input_name is not given (default 0); omitted when input_name is sent."
+        },
+        "input_name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Input port name or nickname on a component target, for example 'B' or 'Radius'. When given it takes precedence over input_index and input_index is not sent."
+        },
         "min": { "type": "number", "description": "Number Slider minimum." },
         "max": { "type": "number", "description": "Number Slider maximum." },
         "decimals": { "type": "integer", "minimum": 0, "maximum": 12, "description": "Number Slider decimal places." }
@@ -277,6 +289,10 @@
           "target": "add",
           "target_input_index": 0
         }
+      ],
+      "values": [
+        { "target": "slider_a", "value": 4.0, "decimals": 1 },
+        { "target": "add", "value": 2.0, "input_name": "B" }
       ],
       "layout": { "enabled": true, "max_columns": 6 },
       "open_canvas": true,
