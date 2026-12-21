@@ -18,7 +18,6 @@ public partial class RhinoMCPFunctions
     {
         const string command = "extrude_profile";
         var doc = RhinoDoc.ActiveDoc;
-        var tolerance = doc.ModelAbsoluteTolerance;
         var outerText = parameters["outer_curve_id"]?.ToString();
         var innerTexts = parameters["inner_curve_ids"]?.ToObject<List<string>>()
             ?? new List<string>();
@@ -65,7 +64,9 @@ public partial class RhinoMCPFunctions
 
         using var properties = solid.IsSolid ? VolumeMassProperties.Compute(solid) : null;
         double volume = properties == null ? 0.0 : Math.Abs(properties.Volume);
-        if (!solid.IsValid || !solid.IsSolid || volume <= tolerance)
+        // The model tolerance is a length, so it is no measure for a volume: in
+        // a metre document it would refuse a valid 0.1 × 0.1 × 0.9 post.
+        if (!solid.IsValid || !solid.IsSolid || volume <= RhinoMath.ZeroTolerance)
             throw new McpException(
                 McpException.RhinoError,
                 $"Extruding the profile of outer curve {outerText} did not produce one valid closed solid",
