@@ -39,6 +39,7 @@ def findings(tmp_path, events):
         {"isError": True, "content": "problem"},
         {"is_error": True},
         {"structured_content": {"result": {"success": False, "message": "problem"}}},
+        {"structured_content": {"success": False, "message": "problem"}},
         {"content": json.dumps({"result": {"success": False}})},
         {"content": [{"type": "text", "text": json.dumps({"success": False})}]},
     ],
