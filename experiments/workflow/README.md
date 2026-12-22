@@ -55,6 +55,9 @@ Implemented by `keep_rule.py`: `binary_compare.summarize()` and
 or unclassified findings count against the candidate), keep raw and gateway
 counts as observations, and return `rejected`, `inconclusive`,
 `benefit_observed`, `no_benefit_established` or `incomplete` with a `verdict`.
+A candidate that still fails a run without losing a success is `inconclusive`, never
+kept. `binary_compare` needs a benefit on at least one task; `compare` needs one in
+every family.
 New binary contracts require `acceptance: correctness_then_calls_v2` and
 `repeats` 2 or 4; after an inconclusive two-pair comparison, `extension_contract`
 freezes the same contract with four pairs (two more pairs; history is not

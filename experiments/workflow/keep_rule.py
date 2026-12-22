@@ -3,7 +3,9 @@
 Gateway-caused failed calls stay in the audit as friction observations but are
 excluded from the failed-call gate. At least two non-gateway failures of
 difference on one task (or a lost success) reject a candidate; a difference of
-one is inconclusive and may be re-run with two additional frozen pairs.
+one is inconclusive and may be re-run with two additional frozen pairs. A candidate
+that still fails a run without losing a success is also inconclusive: it cannot be
+kept, but nothing shows it made the task worse.
 
 Raw ``metrics.failed_calls`` remain in each summary for observation. The gate
 uses only explicitly classified gateway causes from the run's flaw findings;
@@ -111,16 +113,18 @@ def task_verdict(baseline_rows, candidate_rows):
         failed_call_gate = "inconclusive"
     else:
         failed_call_gate = "pass"
-    rejected = correctness_gate in {"regression", "candidate_failure"} or (
-        failed_call_gate == "regression"
+    rejected = correctness_regression or failed_call_gate == "regression"
+    inconclusive = not rejected and (
+        correctness_gate == "candidate_failure" or failed_call_gate == "inconclusive"
     )
     benefit = (
         ready
         and not rejected
+        and candidate["passes"] == candidate["runs"]
         and (
             candidate["passes"] > baseline["passes"]
             or (
-                baseline["passes"] == candidate["passes"] == candidate["runs"]
+                baseline["passes"] == candidate["passes"]
                 and candidate["median_calls"] < baseline["median_calls"]
                 and delta <= 0
             )
@@ -130,7 +134,7 @@ def task_verdict(baseline_rows, candidate_rows):
         status = "incomplete"
     elif rejected:
         status = "rejected"
-    elif failed_call_gate == "inconclusive":
+    elif inconclusive:
         status = "inconclusive"
     elif benefit:
         status = "benefit_observed"
@@ -149,15 +153,19 @@ def task_verdict(baseline_rows, candidate_rows):
     }
 
 
-def comparison_verdict(tasks, complete):
-    """Aggregate task verdicts; pooled gains never hide a rejection."""
+def comparison_verdict(tasks, complete, *, require_all=False):
+    """Aggregate task verdicts; pooled gains never hide a rejection.
+
+    ``require_all`` demands a benefit on every task instead of at least one.
+    """
+    benefits = [task["observed_benefit"] for task in tasks.values()]
     if not complete or any(task["status"] == "incomplete" for task in tasks.values()):
         status = "incomplete"
     elif any(task["rejected"] for task in tasks.values()):
         status = "rejected"
-    elif any(task["failed_call_gate"] == "inconclusive" for task in tasks.values()):
+    elif any(task["status"] == "inconclusive" for task in tasks.values()):
         status = "inconclusive"
-    elif any(task["observed_benefit"] for task in tasks.values()):
+    elif benefits and (all(benefits) if require_all else any(benefits)):
         status = "benefit_observed"
     else:
         status = "no_benefit_established"

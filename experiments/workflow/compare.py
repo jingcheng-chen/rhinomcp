@@ -42,7 +42,7 @@ def summarize(rows, expected_count):
             **verdict,
             "criterion_met": verdict["observed_benefit"],
         }
-    verdict = keep_rule.comparison_verdict(families, complete)
+    verdict = keep_rule.comparison_verdict(families, complete, require_all=True)
     return {
         "status": verdict["status"],
         "verdict": verdict["verdict"],

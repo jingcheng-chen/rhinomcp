@@ -107,8 +107,9 @@ clone or boot the user's personal `Windows 11.pvm`.
   `compare.summarize()`; new binary contracts use
   `acceptance: correctness_then_calls_v2` (repeats 2 or 4). Gateway-caused
   failed calls remain audit observations and unclassified failures count
-  against the candidate. A one-failure difference is `inconclusive` and may be
-  re-run with two more frozen pairs; historical v1 reports stay unchanged.
+  against the candidate. A one-failure difference, or a candidate that still
+  fails a run without losing a success, is `inconclusive` and may be re-run with two
+  more frozen pairs; historical v1 reports stay unchanged.
 - Recorded behavior defects not yet acted on, the M3c targets: `gh_get_parameter_value`
   and `gh_set_parameter_value` ignore `output_name` and `input_name` because the
   Python wrapper also sends a default index that takes precedence in C#

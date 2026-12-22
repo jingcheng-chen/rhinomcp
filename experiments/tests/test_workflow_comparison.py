@@ -98,6 +98,22 @@ def test_incomplete_and_regression_cannot_pass():
     )
 
 
+def test_every_family_must_benefit():
+    def family(name, candidate_calls):
+        return [
+            {**row(arm, calls, run_id=f"{name}-{arm}-{n}"), "family": name}
+            for arm, calls in (("baseline", 5), ("candidate", candidate_calls))
+            for n in range(2)
+        ]
+
+    mixed = summarize(family("primitives", 3) + family("solids", 5), 8)
+    assert mixed["families"]["primitives"]["criterion_met"] is True
+    assert mixed["families"]["solids"]["criterion_met"] is False
+    assert mixed["status"] == "no_benefit_established"
+    both = summarize(family("primitives", 3) + family("solids", 3), 8)
+    assert both["status"] == "benefit_observed"
+
+
 def test_two_pairs_split_by_family_under_keep_rule_v2():
     findings = [
         {
@@ -115,7 +131,9 @@ def test_two_pairs_split_by_family_under_keep_rule_v2():
     result = summarize(rows, 4)
     assert result["status"] == "benefit_observed"
     assert result["families"]["primitives"]["candidate"]["gateway_failed_calls"] == 1
-    assert result["families"]["primitives"]["candidate"]["non_gateway_failed_calls"] == 0
+    assert (
+        result["families"]["primitives"]["candidate"]["non_gateway_failed_calls"] == 0
+    )
 
 
 def test_explicit_agent_reaches_cli_without_other_config(tmp_path, monkeypatch):

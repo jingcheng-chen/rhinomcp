@@ -155,14 +155,37 @@ def test_two_non_gateway_failure_difference_rejects_even_with_fewer_calls():
     assert result["status"] == "rejected"
 
 
-def test_lost_success_or_candidate_failure_is_rejected():
+def test_lost_success_is_rejected():
     lost = verdict([(True, 10, 0, [])] * 2, [(True, 8, 0, []), (False, 8, 0, [])])
     assert lost["correctness_regression"] is True
     assert lost["rejected"] is True
     assert lost["status"] == "rejected"
-    failed = verdict([(False, 10, 0, [])] * 2, [(False, 8, 0, [])] * 2)
-    assert failed["rejected"] is True
-    assert failed["status"] == "rejected"
+
+
+@pytest.mark.parametrize("candidate_passes", [0, 1])
+def test_candidate_failure_without_lost_success_is_inconclusive(candidate_passes):
+    result = verdict(
+        [(False, 10, 0, [])] * 2,
+        [(index < candidate_passes, 8, 0, []) for index in range(2)],
+    )
+    assert result["correctness_gate"] == "candidate_failure"
+    assert result["rejected"] is False
+    assert result["observed_benefit"] is False
+    assert result["status"] == "inconclusive"
+    assert keep_rule.comparison_verdict({"a": result}, True)["verdict"] == (
+        "inconclusive"
+    )
+
+
+def test_partial_correctness_gain_cannot_excuse_two_more_real_failures():
+    result = verdict(
+        [(False, 10, 0, [])] * 2,
+        [
+            (True, 8, 2, [failed_call("c", "missing_layer", "c1")]),
+            (False, 8, 0, []),
+        ],
+    )
+    assert result["status"] == "rejected"
 
 
 def test_correctness_gain_is_benefit_only_when_every_candidate_run_passes():
