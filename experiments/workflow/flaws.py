@@ -196,7 +196,11 @@ def cause(row):
         ),
         (
             "gateway_scope",
-            r"outside .*scope|not (?:allowed|exposed)|(?:call|tool) budget|document changed",
+            r"outside .*scope|outside this rhino document task|not (?:allowed|exposed)|not owned"
+            r"|budget (?:exceeded|exhausted)|document changed|ownership changed"
+            r"|every grasshopper attempt must start with gh_create_document"
+            r"|must keep the owned canvas active|finite bounded gh inputs required"
+            r"|refusing (?:this )?operation",
         ),
         (
             "schema_input",

@@ -13,9 +13,7 @@ import re
 
 from experiments.workflow.audit import audit
 from experiments.workflow.flaws import READS, canonical, sha, trace
-
-# Keep rule v2: gateway-caused failures stay observations, not flaws.
-GATEWAY_CAUSES = {"host_execution_refusal", "host_component_refusal", "gateway_scope"}
+from experiments.workflow.keep_rule import GATEWAY_CAUSES
 
 # Calls that change neither the document nor its geometry. Camera moves and
 # selection changes are perception, not edits; discovery reads are static.

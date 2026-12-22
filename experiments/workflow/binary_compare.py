@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import statistics
 import subprocess
 import sys
 import time
@@ -20,12 +19,15 @@ from experiments import rhino_trial
 from experiments.runner import ROOT, sha256
 from experiments.trial import locked, persist, read
 from experiments.workflow.audit import audit_run
-from experiments.workflow import budget
+from experiments.workflow import budget, keep_rule
 from experiments.workflow.native_mcp import Gateway, TOOLS
 from experiments.workflow.pilot import evaluate_saved, load_suite, run_task, source_pins
 
 
-def schedule(suite):
+def schedule(suite, pairs=2):
+    if type(pairs) is not int or pairs < 2 or pairs % 2:
+        raise ValueError("An even number of counterbalanced pairs is required")
+    orders = (("baseline", "candidate"), ("candidate", "baseline"))
     return [
         {
             "name": f"task-{i + 1}-pair-{pair}-{arm}",
@@ -34,76 +36,60 @@ def schedule(suite):
             "arm": arm,
         }
         for i, entry in enumerate(suite["tasks"])
-        for pair, order in enumerate(
-            (("baseline", "candidate"), ("candidate", "baseline")), 1
-        )
-        for arm in order
+        for pair in range(1, pairs + 1)
+        for arm in orders[(pair - 1) % len(orders)]
     ]
 
 
 def summarize(rows, plan):
-    """Judge each task separately so pooled successes cannot hide a regression."""
+    """Judge each task under keep rule v2; pooled gains never hide rejection."""
     complete = [r["id"] for r in rows] == [s["name"] for s in plan]
     tasks = {}
     for step in plan:
         path = step["entry"]["path"]
         if path in tasks:
             continue
-        arms = {}
-        for arm in ("baseline", "candidate"):
-            items = [r for r in rows if r["task"] == path and r["arm"] == arm]
-            arms[arm] = {
-                "runs": len(items),
-                "passes": sum(r["task_verdict"] == "pass" for r in items),
-                "failed_calls": sum(r["metrics"]["failed_calls"] for r in items),
-                "median_calls": statistics.median(
-                    r["metrics"]["mcp_attempts"] for r in items
-                )
-                if items
-                else None,
-                "median_seconds": statistics.median(r["elapsed_seconds"] for r in items)
-                if items
-                else None,
-            }
-        a, b = arms["baseline"], arms["candidate"]
-        ready = a["runs"] == b["runs"] == 2
-        regression = ready and b["passes"] < a["passes"]
-        benefit = ready and (
-            b["passes"] > a["passes"]
-            or (
-                a["passes"] == b["passes"] == 2
-                and b["median_calls"] < a["median_calls"]
-                and b["failed_calls"] <= a["failed_calls"]
-            )
-        )
+        baseline = [r for r in rows if r["task"] == path and r["arm"] == "baseline"]
+        candidate = [r for r in rows if r["task"] == path and r["arm"] == "candidate"]
         tasks[path] = {
-            **arms,
+            **keep_rule.task_verdict(baseline, candidate),
             "family": step["entry"]["family"],
-            "correctness_regression": regression,
-            "observed_benefit": benefit,
         }
-    signal = (
-        complete
-        and not any(t["correctness_regression"] for t in tasks.values())
-        and any(t["observed_benefit"] for t in tasks.values())
-    )
+    verdict = keep_rule.comparison_verdict(tasks, complete)
+    pairs = 0
+    if plan:
+        first = plan[0]["entry"]["path"]
+        pairs = sum(1 for s in plan if s["entry"]["path"] == first) // 2
     return {
-        "status": "incomplete"
-        if not complete
-        else "benefit_observed"
-        if signal
-        else "no_benefit_established",
+        "status": verdict["status"],
+        "verdict": verdict["verdict"],
+        "acceptance": keep_rule.ACCEPTANCE,
+        "pairs": pairs,
         "tasks": tasks,
         "runs": rows,
         "promotion_authorized": False,
         "limitations": [
-            "Two repeats per arm/task; descriptive evidence, not statistical proof.",
+            f"{pairs} counterbalanced pairs per arm/task; descriptive evidence, not statistical proof.",
             "Requested model alias/effort pinned; backend snapshot unavailable.",
             "Held-out coverage is defined by the separately reviewed family allocation.",
             "Evaluation runs in the reviewed candidate process; no adversarial isolation.",
             "Correctness precedes efficiency; tokens/time are secondary observations.",
         ],
     }
+
+
+def extension_eligible(report):
+    """An inconclusive two-pair comparison may add two frozen pairs."""
+    return report.get("status") == "inconclusive" and report.get("pairs") == 2
+
+
+def extension_contract(contract):
+    """Re-run an inconclusive two-pair trial as a fresh frozen four-pair one."""
+    if contract.get("acceptance") != keep_rule.ACCEPTANCE:
+        raise ValueError("Only a keep-rule-v2 contract can be extended")
+    if contract.get("repeats") != 2:
+        raise ValueError("Only a two-pair comparison can add two more pairs")
+    return {**contract, "repeats": 4}
 
 
 def identity(arm, directory):
@@ -237,11 +223,12 @@ def prepare(path, review):
             "description_tools",
         }
         != {"id", "suite", "agent", "binaries", "repeats", "acceptance"}
-        or contract["repeats"] != 2
+        or type(contract["repeats"]) is not int
+        or contract["repeats"] not in {2, 4}
         or not review.strip()
     ):
         raise ValueError(
-            "Reviewed binary comparison requires two counterbalanced pairs"
+            "Reviewed binary comparison requires two or four counterbalanced pairs"
         )
     if contract.get("evaluation_mode", "immediate") not in {
         "immediate",
@@ -255,11 +242,14 @@ def prepare(path, review):
         or agent["reasoning_effort"] not in {"low", "medium", "high", "xhigh"}
     ):
         raise ValueError("Explicit agent configuration required")
-    if contract["acceptance"] != "correctness_then_calls_v1":
-        raise ValueError("Unknown acceptance rule")
+    if contract["acceptance"] != keep_rule.ACCEPTANCE:
+        raise ValueError(
+            f"Unknown acceptance rule; new comparisons require {keep_rule.ACCEPTANCE}"
+        )
     if set(contract["binaries"]) != {"baseline", "candidate"}:
         raise ValueError("Two binary arms required")
     suite = load_suite(ROOT / contract["suite"])
+    pairs = contract["repeats"]
     allowance = {
         "sessions": 1,
         "tool_attempts": suite["call_budget"] + 1,
@@ -268,7 +258,10 @@ def prepare(path, review):
     limits = budget.amounts(
         contract.get(
             "resource_limits",
-            {key: value * len(schedule(suite)) for key, value in allowance.items()},
+            {
+                key: value * len(schedule(suite, pairs))
+                for key, value in allowance.items()
+            },
         ),
         positive=True,
     )
@@ -326,7 +319,7 @@ def prepare(path, review):
         directory.mkdir()
         persist(directory / "contract.json", contract)
         persist(directory / "suite.json", suite)
-        persist(directory / "schedule.json", schedule(suite))
+        persist(directory / "schedule.json", schedule(suite, pairs))
         budget.initialize(directory / "resources.json", limits)
         (directory / "review.txt").write_text(review)
         for arm, spec in contract["binaries"].items():

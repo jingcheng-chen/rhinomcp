@@ -50,6 +50,20 @@ change still needs every candidate output to pass, the Claude check and a PR to
 `main`. "No change needed" is a valid outcome. Full text and the widened
 Grasshopper allowlist rule are in [CONTINUE.md](../CONTINUE.md#m3c--behavior-cycles-on-the-041-findings-next).
 
+Implemented by `keep_rule.py`: `binary_compare.summarize()` and
+`compare.summarize()` count unique non-gateway `failed_call` findings (missing
+or unclassified findings count against the candidate), keep raw and gateway
+counts as observations, and return `rejected`, `inconclusive`,
+`benefit_observed`, `no_benefit_established` or `incomplete` with a `verdict`.
+A candidate that still fails a run without losing a success is `inconclusive`, never
+kept. `binary_compare` needs a benefit on at least one task; `compare` needs one in
+every family.
+New binary contracts require `acceptance: correctness_then_calls_v2` and
+`repeats` 2 or 4; after an inconclusive two-pair comparison, `extension_contract`
+freezes the same contract with four pairs (two more pairs; history is not
+rewritten), and `extension_eligible` gates that rerun. Historical v1 reports
+stay read-only.
+
 ## Distribution requirement — user-approved 2026-09-09
 
 Reusable modeling knowledge ships with RhinoMCP. Keep essential semantics in tool
