@@ -66,7 +66,13 @@ public partial class RhinoMCPFunctions
                 for (int index = 0; index < count; index++)
                 {
                     var plane = new Plane(origin + normal * (index * spacing), normal);
-                    Intersection.BrepPlane(brep, plane, tolerance, out Curve[] fragments, out _);
+                    // True with no curves is a clean miss; false is a failed cut,
+                    // which must not be reported as a miss.
+                    if (!Intersection.BrepPlane(brep, plane, tolerance, out Curve[] fragments, out _))
+                        throw new McpException(
+                            McpException.RhinoError,
+                            $"{command} could not cut object {source.Id} at plane {index}",
+                            "Nothing was added. Check the object with analyze_objects, then retry.");
                     planes.Add(JoinContourFragments(fragments, tolerance, source.Id, index, command));
                 }
                 planned.Add((source, planes));
