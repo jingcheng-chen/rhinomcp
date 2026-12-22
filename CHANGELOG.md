@@ -67,7 +67,6 @@ the new commands with update advice.
   default `output_index`/`input_index` when `output_name`/`input_name` is
   given. The named selector takes precedence instead of being overridden by
   index 0 in the plugin; without a name the default index behavior is unchanged.
-- Version tables: `save_document_copy` in `COMMANDS_SINCE`.
 - `gh_build_graph` `values` entries now expose their structured shape to MCP
   clients: `target` and `value` are required, optional `input_name`,
   `input_index`, `min`, `max` and `decimals` carry descriptions and bounds,

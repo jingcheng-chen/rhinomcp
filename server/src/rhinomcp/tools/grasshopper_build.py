@@ -1,13 +1,16 @@
 """Grasshopper batch graph construction tools."""
 
-from typing import Annotated, Any, Dict, List, Optional, TypedDict
+from typing import Annotated, Any, Dict, List, Optional
 from mcp.types import ToolAnnotations
 
 from mcp.server.mcpserver import Context
 from pydantic import ConfigDict, Field
 
+# Pydantic refuses typing.TypedDict before Python 3.12.
+from typing_extensions import TypedDict
+
 from rhinomcp.server import mcp
-from rhinomcp.tools._grasshopper_common import send_grasshopper_command
+from rhinomcp.tools._grasshopper_common import JsonValue, send_grasshopper_command
 
 
 class _ValueUpdateRequired(TypedDict):
@@ -23,7 +26,7 @@ class _ValueUpdateRequired(TypedDict):
         ),
     ]
     value: Annotated[
-        Any,
+        JsonValue,
         Field(
             description=(
                 "Value to apply. A control target sets itself (slider numbers "
@@ -63,11 +66,15 @@ class ValueUpdate(_ValueUpdateRequired, total=False):
     ]
     min: Annotated[
         float,
-        Field(description="Number Slider minimum; lets value sit outside the default 0-1 range."),
+        Field(
+            description="Number Slider minimum; lets value sit outside the default 0-1 range."
+        ),
     ]
     max: Annotated[
         float,
-        Field(description="Number Slider maximum; lets value sit outside the default 0-1 range."),
+        Field(
+            description="Number Slider maximum; lets value sit outside the default 0-1 range."
+        ),
     ]
     decimals: Annotated[
         int,
@@ -78,7 +85,7 @@ class ValueUpdate(_ValueUpdateRequired, total=False):
 def _normalize_values(
     values: Optional[List[ValueUpdate]],
 ) -> Optional[List[Dict[str, Any]]]:
-    """Drop input_index when a named input is given, matching C# name precedence."""
+    """Drop input_index when a named input is given; the plugin prefers the index."""
     if values is None:
         return None
     normalized = []
