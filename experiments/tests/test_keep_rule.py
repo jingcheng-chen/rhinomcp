@@ -109,8 +109,14 @@ def gateway_findings(run_id, count):
 
 def test_gateway_only_failure_increase_cannot_block_a_measured_benefit():
     result = verdict(
-        [(True, 10, 2, gateway_findings("b1", 2)), (True, 10, 2, gateway_findings("b2", 2))],
-        [(True, 8, 4, gateway_findings("c1", 4)), (True, 8, 4, gateway_findings("c2", 4))],
+        [
+            (True, 10, 2, gateway_findings("b1", 2)),
+            (True, 10, 2, gateway_findings("b2", 2)),
+        ],
+        [
+            (True, 8, 4, gateway_findings("c1", 4)),
+            (True, 8, 4, gateway_findings("c2", 4)),
+        ],
     )
     assert result["failed_call_gate"] == "pass"
     assert result["observed_benefit"] is True
@@ -209,7 +215,10 @@ def test_comparison_verdict_aggregates_rejections_and_inconclusive_differences()
         "failed_call_gate": "regression",
         "observed_benefit": False,
     }
-    assert keep_rule.comparison_verdict({"a": harmless}, True)["status"] == "benefit_observed"
+    assert (
+        keep_rule.comparison_verdict({"a": harmless}, True)["status"]
+        == "benefit_observed"
+    )
     assert (
         keep_rule.comparison_verdict({"a": harmless, "b": inconclusive}, True)["status"]
         == "inconclusive"

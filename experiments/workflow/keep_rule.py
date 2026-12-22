@@ -92,13 +92,8 @@ def task_verdict(baseline_rows, candidate_rows):
     """Judge one task/family under keep rule v2."""
     baseline_rows, candidate_rows = list(baseline_rows), list(candidate_rows)
     baseline, candidate = arm_summary(baseline_rows), arm_summary(candidate_rows)
-    ready = (
-        len(baseline_rows) == len(candidate_rows) >= REQUIRED_PAIRS
-    )
-    delta = (
-        candidate["non_gateway_failed_calls"]
-        - baseline["non_gateway_failed_calls"]
-    )
+    ready = len(baseline_rows) == len(candidate_rows) >= REQUIRED_PAIRS
+    delta = candidate["non_gateway_failed_calls"] - baseline["non_gateway_failed_calls"]
     correctness_regression = ready and candidate["passes"] < baseline["passes"]
     if not ready:
         correctness_gate = "incomplete"

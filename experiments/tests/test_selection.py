@@ -107,7 +107,7 @@ def test_selection_paths_stay_inside_checkout(tmp_path, name):
         s.target(tmp_path, name)
 
 
-def evidence(tmp_path, monkeypatch):
+def evidence(tmp_path, monkeypatch, pairs=2):
     root = tmp_path
     monkeypatch.setattr(s, "ROOT", root)
     monkeypatch.setattr(s.comparison, "check_pins", lambda path: None)
@@ -150,7 +150,7 @@ def evidence(tmp_path, monkeypatch):
             dict(path="solid", family="solids"),
         ]
     }
-    plan = s.comparison.schedule(suite)
+    plan = s.comparison.schedule(suite, pairs)
     rows = []
     for step in plan:
         status = (
@@ -201,6 +201,24 @@ def evidence(tmp_path, monkeypatch):
         },
     )
     return trial, run
+
+
+def test_four_pair_comparison_is_selectable_only_when_every_repeat_passes(
+    tmp_path, monkeypatch
+):
+    trial, run = evidence(tmp_path, monkeypatch, pairs=4)
+    assert s.assess(trial, run, ["discovery"], ["reserved"])["discovery_tasks"] == [
+        "discovery"
+    ]
+    value = read(run / "state.json")
+    next(r for r in value["rows"] if r["arm"] == "candidate")["task_verdict"] = "fail"
+    persist(run / "state.json", value)
+    persist(
+        run / "comparison.json",
+        s.comparison.summarize(value["rows"], read(run / "schedule.json")),
+    )
+    with pytest.raises(ValueError, match="workflow benefit"):
+        s.assess(trial, run, ["discovery"], ["reserved"])
 
 
 def test_selection_requires_scoped_benefit_and_reserved_case(tmp_path, monkeypatch):
