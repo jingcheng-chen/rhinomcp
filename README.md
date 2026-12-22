@@ -389,6 +389,31 @@ moved into place only after it reads back, so a failed save leaves an existing f
 
 </details>
 
+<details>
+<summary>Hollow extrusions, arrays and contours without a script</summary>
+
+Three typed tools cover steps an assistant would otherwise write Rhino Python for. Each one checks
+its inputs before it adds anything, returns the ids of what it made, and is one undo step.
+
+- `extrude_profile` extrudes an outer curve and any number of inner curves into one closed solid
+  whose openings run its whole length. `extrude_curve` still handles a single curve.
+- `array_linear` copies objects at equal steps along a vector. `count` includes the originals, and
+  the result maps every copy to its source and step. At most 1000 copies per call.
+- `contour_curves` cuts surfaces and solids with up to 200 parallel planes and adds the cuts as
+  curves. A plane that misses an object comes back empty, not as an error. `section_profile` still
+  measures a section without adding anything.
+
+```json
+{"type": "extrude_profile", "params": {"outer_curve_id": "<outer>", "inner_curve_ids": ["<flue_a>", "<flue_b>"], "direction": [0, 0, 1], "length": 2400}}
+{"type": "array_linear", "params": {"object_ids": ["<shaft>"], "step": [3000, 0, 0], "count": 3}}
+{"type": "contour_curves", "params": {"object_ids": ["<shaft>"], "origin": [0, 0, 300], "normal": [0, 0, 1], "spacing": 600, "count": 4}}
+```
+
+[docs/examples/typed-chimney-workflow.md](docs/examples/typed-chimney-workflow.md) walks through
+the three chained, with the results to expect.
+
+</details>
+
 ## Example prompts
 
 > Create 6×6×6 boxes on a 10-unit grid from the origin, sizes ramping from 1 to 5,
@@ -412,6 +437,9 @@ moved into place only after it reads back, so a failed save leaves an existing f
 | `delete_object`                                                                                               | Delete an object                                       |
 | `boolean_union` / `boolean_difference` / `boolean_intersection`                                               | Boolean operations                                     |
 | `loft` / `extrude_curve` / `sweep1` / `offset_curve` / `pipe`                                                 | Advanced surface and solid modeling                    |
+| `extrude_profile`                                                                                             | Extrude a planar profile with holes into one closed solid |
+| `array_linear`                                                                                                | Copy objects at equal steps along a vector             |
+| `contour_curves`                                                                                              | Add section curves at a stack of parallel planes       |
 | `project_curve` / `intersect_curves` / `split_curve`                                                          | Curve operations                                       |
 | `analyze_objects`                                                                                             | Measure length, area, volume, bounding boxes, and more |
 | `select_objects`                                                                                              | Select by ids, layer, type, hidden, locked, name, color, custom attributes; AND / OR |

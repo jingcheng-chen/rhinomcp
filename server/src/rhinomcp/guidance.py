@@ -2,7 +2,7 @@
 
 from importlib import metadata, resources
 
-GUIDANCE_VERSION = "3"
+GUIDANCE_VERSION = "4"
 TOPICS = (
     "overview",
     "transforms",

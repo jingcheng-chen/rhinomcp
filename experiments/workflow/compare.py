@@ -4,12 +4,12 @@ import argparse
 import asyncio
 import json
 from pathlib import Path
-import statistics
 import time
 import uuid
 
 from experiments.runner import ROOT, save, sha256
 from experiments.trial import locked
+from experiments.workflow import keep_rule
 from experiments.workflow.audit import audit_run
 from experiments.workflow.native_mcp import Gateway
 from experiments.workflow.pilot import load_suite, run_task, source_pins
@@ -37,37 +37,16 @@ def summarize(rows, expected_count):
         ].append(row)
     families = {}
     for family, arms in groups.items():
-        values = {}
-        for arm, items in arms.items():
-            values[arm] = {
-                "runs": len(items),
-                "passes": sum(r["task_verdict"] == "pass" for r in items),
-                "median_calls": statistics.median(
-                    r["metrics"]["mcp_attempts"] for r in items
-                )
-                if items
-                else None,
-                "failed_calls": sum(r["metrics"]["failed_calls"] for r in items),
-                "median_seconds": statistics.median(r["elapsed_seconds"] for r in items)
-                if items
-                else None,
-            }
-        a, b = values["baseline"], values["candidate"]
-        accepted = bool(
-            a["runs"]
-            and a["runs"] == b["runs"]
-            and a["passes"] == a["runs"]
-            and b["passes"] == b["runs"]
-            and b["median_calls"] < a["median_calls"]
-            and b["failed_calls"] <= a["failed_calls"]
-        )
-        families[family] = {**values, "criterion_met": accepted}
+        verdict = keep_rule.task_verdict(arms["baseline"], arms["candidate"])
+        families[family] = {
+            **verdict,
+            "criterion_met": verdict["observed_benefit"],
+        }
+    verdict = keep_rule.comparison_verdict(families, complete, require_all=True)
     return {
-        "status": "criterion_met"
-        if complete and families and all(x["criterion_met"] for x in families.values())
-        else "incomplete"
-        if not complete
-        else "criterion_not_met",
+        "status": verdict["status"],
+        "verdict": verdict["verdict"],
+        "acceptance": keep_rule.ACCEPTANCE,
         "families": families,
         "runs": rows,
         "promotion_authorized": False,

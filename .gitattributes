@@ -1,0 +1,28 @@
+# Normalize repository text files to LF, matching the existing Unix-style tree.
+* text=auto eol=lf
+
+# Windows-specific scripts and solution files stay CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sln text eol=crlf
+
+# Patches must keep the exact line endings of the files they apply to.
+*.patch -text
+
+# Never line-ending convert binary files.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.3dm binary
+*.rhp binary
+*.yak binary
+*.dll binary
+*.exe binary
+*.so binary
+*.dylib binary
+*.zip binary
+*.nupkg binary
+*.msi binary

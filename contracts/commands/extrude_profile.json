@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "extrude_profile.json",
+  "title": "ExtrudeProfile Command",
+  "description": "Extrude a planar profile (one outer closed curve and optional inner closed curves that become through-openings) into one closed solid Brep. The profile is validated as create_planar_region validates it. Input curves are preserved.",
+  "type": "object",
+  "properties": {
+    "outer_curve_id": {
+      "$ref": "../common/definitions.json#/$defs/guid",
+      "description": "Closed planar curve that bounds the profile"
+    },
+    "inner_curve_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/definitions.json#/$defs/guid"
+      },
+      "uniqueItems": true,
+      "default": [],
+      "description": "Distinct closed curves, coplanar with the outer curve and strictly inside it, that become through-openings"
+    },
+    "direction": {
+      "$ref": "../common/definitions.json#/$defs/vector3d",
+      "description": "Extrusion direction in world coordinates. Only its direction is used; it need not be a unit vector. It must not be zero and must not lie in the profile plane."
+    },
+    "length": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Extrusion distance along direction, in model units"
+    },
+    "name": {
+      "type": "string",
+      "description": "Name for the created solid"
+    }
+  },
+  "required": [
+    "outer_curve_id",
+    "direction",
+    "length"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "outer_curve_id": "12345678-1234-1234-1234-123456789012",
+      "direction": [
+        0,
+        0,
+        1
+      ],
+      "length": 2400
+    },
+    {
+      "outer_curve_id": "12345678-1234-1234-1234-123456789012",
+      "inner_curve_ids": [
+        "12345678-1234-1234-1234-123456789013",
+        "12345678-1234-1234-1234-123456789014"
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ],
+      "length": 2400,
+      "name": "chimney shaft"
+    }
+  ]
+}

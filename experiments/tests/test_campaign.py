@@ -73,6 +73,7 @@ def finish(child, benefit=False):
                 "failed_calls": 0,
             },
             "elapsed_seconds": 10,
+            "flaws": {"findings": []},
         }
         for s in plan
     ]

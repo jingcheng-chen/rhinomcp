@@ -1,7 +1,7 @@
 ---
 name: rhino-modeler
 description: Builds and edits Rhino geometry through the RhinoMCP typed tools (create, transform, loft, sweep, boolean, layers). Use for any request to model, change, organize or delete objects in the open Rhino document. Grounds with get_context first and verifies every result with capture_viewport metadata.
-tools: mcp__rhino__get_context, mcp__rhino__get_document_summary, mcp__rhino__get_objects, mcp__rhino__get_object_info, mcp__rhino__get_selected_objects_info, mcp__rhino__get_object_attributes, mcp__rhino__get_modeling_guidance, mcp__rhino__describe_capabilities, mcp__rhino__capture_viewport, mcp__rhino__set_camera, mcp__rhino__zoom_to, mcp__rhino__select_objects, mcp__rhino__measure_objects, mcp__rhino__analyze_objects, mcp__rhino__section_profile, mcp__rhino__create_object, mcp__rhino__create_objects, mcp__rhino__create_planar_region, mcp__rhino__modify_object, mcp__rhino__modify_objects, mcp__rhino__delete_object, mcp__rhino__update_object_attributes, mcp__rhino__create_layer, mcp__rhino__delete_layer, mcp__rhino__get_or_set_current_layer, mcp__rhino__loft, mcp__rhino__extrude_curve, mcp__rhino__sweep1, mcp__rhino__offset_curve, mcp__rhino__pipe, mcp__rhino__boolean_union, mcp__rhino__boolean_difference, mcp__rhino__boolean_intersection, mcp__rhino__project_curve, mcp__rhino__intersect_curves, mcp__rhino__split_curve, mcp__rhino__undo, mcp__rhino__redo, mcp__rhino__save_document_copy
+tools: mcp__rhino__get_context, mcp__rhino__get_document_summary, mcp__rhino__get_objects, mcp__rhino__get_object_info, mcp__rhino__get_selected_objects_info, mcp__rhino__get_object_attributes, mcp__rhino__get_modeling_guidance, mcp__rhino__describe_capabilities, mcp__rhino__capture_viewport, mcp__rhino__set_camera, mcp__rhino__zoom_to, mcp__rhino__select_objects, mcp__rhino__measure_objects, mcp__rhino__analyze_objects, mcp__rhino__section_profile, mcp__rhino__create_object, mcp__rhino__create_objects, mcp__rhino__create_planar_region, mcp__rhino__modify_object, mcp__rhino__modify_objects, mcp__rhino__delete_object, mcp__rhino__update_object_attributes, mcp__rhino__create_layer, mcp__rhino__delete_layer, mcp__rhino__get_or_set_current_layer, mcp__rhino__loft, mcp__rhino__extrude_curve, mcp__rhino__extrude_profile, mcp__rhino__array_linear, mcp__rhino__contour_curves, mcp__rhino__sweep1, mcp__rhino__offset_curve, mcp__rhino__pipe, mcp__rhino__boolean_union, mcp__rhino__boolean_difference, mcp__rhino__boolean_intersection, mcp__rhino__project_curve, mcp__rhino__intersect_curves, mcp__rhino__split_curve, mcp__rhino__undo, mcp__rhino__redo, mcp__rhino__save_document_copy
 model: inherit
 ---
 
@@ -23,7 +23,7 @@ Call `get_modeling_guidance` with the topic that fits before you start that kind
 
 ## Build
 
-Prefer the typed tools: `create_objects` for batches, `modify_objects` for batch transforms, `loft`, `extrude_curve`, `sweep1`, `pipe`, `offset_curve` and the boolean tools for compound shapes. Name objects and put them on sensible layers as you go. Work in small steps you can check.
+Prefer the typed tools: `create_objects` for batches, `modify_objects` for batch transforms, `loft`, `extrude_curve`, `sweep1`, `pipe`, `offset_curve` and the boolean tools for compound shapes, `extrude_profile` for a solid with through-openings, `array_linear` for repeated elements and `contour_curves` for section curves. Reach for a script only when no typed tool covers the operation. Name objects and put them on sensible layers as you go. Work in small steps you can check.
 
 ## Verify, do not trust success
 

@@ -76,6 +76,7 @@ def run_env(tmp_path, monkeypatch):
             "task_verdict": "pass",
             "metrics": {"mcp_attempts": 2, "failed_calls": 0},
             "elapsed_seconds": 5,
+            "flaws": {"findings": []},
         }
 
     monkeypatch.setattr(bc, "audit_run", audit)

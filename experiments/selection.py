@@ -126,7 +126,8 @@ def assess(trial, run, discovery, reserved):
         or not (discovery | reserved) <= set(tasks)
         or len({task["family"] for task in tasks.values()}) < 2
         or any(
-            task["candidate"]["passes"] != 2 or task["correctness_regression"]
+            task["candidate"]["passes"] != task["candidate"]["runs"]
+            or task["correctness_regression"]
             for task in tasks.values()
         )
     ):
