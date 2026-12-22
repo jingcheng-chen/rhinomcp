@@ -308,6 +308,14 @@ Smoke check against a live Rhino:
 4. Run `mcpstop`, then run `rhinomcp doctor` again. Expect `[fail] bridge` with the code
    `bridge_unreachable` (shown by `--json`) and exit status 1.
 
+### Uninstall
+
+1. In Rhino, open **Tools → Package Manager**, find **`rhinomcp`** under the installed packages, and
+   uninstall it. Restart Rhino.
+2. Remove the `rhino` entry from your AI client's MCP configuration (Codex: `codex mcp remove rhino`).
+3. If you installed the server with `uv tool install`, run `uv tool uninstall rhinomcp`.
+4. On Windows, delete `%LOCALAPPDATA%\RhinoMCP` if it is still there. It holds only status files.
+
 ### Claude Code plugin (optional)
 
 This repository is also a Claude Code plugin marketplace. The `rhinomcp` plugin adds three agents
@@ -522,6 +530,27 @@ See [SECURITY.md](SECURITY.md) for the full threat model and how to report a vul
 | `RHINO_MCP_DEBUG`              | `0`         | Verbose logging.                                                              |
 
 </details>
+
+## Code signing policy
+
+Windows releases are not signed yet. We are applying to the SignPath Foundation, and this policy
+applies to signed releases once the project is accepted:
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/).
+
+- **What is signed:** `rhinomcp.rhp` and `RhinoMCPTray.exe`, built from this repository by GitHub
+  Actions. Third-party libraries in the package keep their own publishers' signatures.
+- **Committers and reviewers:** [Jingcheng Chen](https://github.com/jingcheng-chen), who reviews
+  every outside contribution before it is merged.
+- **Approvers:** [Jingcheng Chen](https://github.com/jingcheng-chen), who approves each release
+  before it is signed.
+
+**Privacy:** This program will not transfer any information to other networked systems unless
+specifically requested by the user or the person installing or operating it. RhinoMCP has no
+telemetry. The AI client you connect receives the results of the tools it calls, which can include
+model data and viewport images, and handles them under its own provider's privacy policy.
+`rhinomcp doctor` asks PyPI and the Rhino package server for the latest version numbers.
 
 ## For developers
 
