@@ -7,9 +7,10 @@ parameters it does not know.
 ## 0.5.3 — unreleased (prepared 2026-12-06)
 
 Saving the model as a file without a script. An agent can now deliver a `.3dm`
-and check what is in it with script execution disabled. Everything is
-additive; against a plugin older than 0.5.3 the server refuses the new command
-with update advice.
+and check what is in it with script execution disabled. Three typed modeling
+tools replace scripts for hollow extrusions, linear arrays and contour curves.
+Everything is additive; against a plugin older than 0.5.3 the server refuses
+the new commands with update advice.
 
 ### Server (`rhinomcp` on PyPI)
 
@@ -31,7 +32,37 @@ with update advice.
   without `overwrite` would be refused by the file the first one wrote. Its
   `timeout` error does not point at `get_last_change_result`, which does not
   report saves.
-- Version tables: `save_document_copy` in `COMMANDS_SINCE`.
+- New `extrude_profile` tool (#110): extrudes an outer closed curve and any
+  number of inner closed curves into one closed solid whose openings run its
+  whole length. Takes `direction` (need not be a unit vector) and a positive
+  `length`; the source curves are kept. Returns `id`, `is_solid`,
+  `face_count`, `inner_loop_count`, `extrusion_vector` and `volume`.
+  `extrude_curve` and `create_planar_region` are unchanged.
+- New `array_linear` tool (#110): copies objects at `k × step` for
+  `k = 1..count − 1`, where `count` includes the originals. At most 1000
+  copies per call (objects × (`count` − 1)). Returns `copies`, a flat list of
+  `{source_id, step_index, offset, id}` ordered by source, then step.
+- New `contour_curves` tool (#110): cuts surfaces, polysurfaces and extrusions
+  with 1 to 200 parallel planes at `origin + k × spacing × unit normal` and
+  adds the cuts as curves. Returns, per source, every plane with its `index`,
+  `offset`, `curve_ids`, `closed_count` and `open_count`; a plane that misses
+  the source has an empty `curve_ids`. `section_profile` is unchanged and
+  still adds nothing.
+- The three tools refuse obvious mistakes without a round trip: a vector that
+  is not three finite numbers, a zero `direction`, `step` or `normal`, a
+  non-positive `length` or `spacing`, a `count` out of range, repeated ids and
+  an array over the copy limit. All three are annotated not read-only and not
+  destructive. Require plugin 0.5.3.
+- `array_linear` and `contour_curves` wait at least 60 seconds, like the other
+  commands whose work grows with their input.
+- Modeling guidance: `overview` names the three tools and when to prefer them
+  to a script, and `planar_regions` says to use `extrude_profile` for a solid
+  with openings. `guidance_version` is now 4.
+- New example, `docs/examples/typed-chimney-workflow.md`: profile curves,
+  `extrude_profile` with two holes, `array_linear`, `contour_curves`, with no
+  script.
+- Version tables: `save_document_copy`, `extrude_profile`, `array_linear` and
+  `contour_curves` in `COMMANDS_SINCE`.
 
 ### Plugin (`rhinomcp` on Yak)
 
@@ -55,11 +86,44 @@ with update advice.
   file's bytes, `overwrite` replaces it, bad paths are refused, no staging
   file is left, and the document's path, name, modified flag and selection are
   unchanged.
+- `extrude_profile`, `array_linear` and `contour_curves` (#110) validate every
+  input and compute all new geometry before the first object is added. If an
+  add fails midway, the objects the call already added are deleted and the
+  call fails, so a failed call leaves nothing behind. Each call is one undo
+  step. Errors name the source object and, where it applies, the step or plane
+  index.
+- `extrude_profile` shares its loop checks with `create_planar_region` through
+  one helper (`BuildPlanarProfile`); `create_planar_region` keeps its messages
+  and result. A direction lying in the profile plane is refused by an explicit
+  check against the plane normal at the document angle tolerance, because
+  RhinoCommon returns a flat Brep that still reports valid and solid for it.
+  The solid is flipped when RhinoCommon returns it facing inward, and `volume`
+  is positive. The solid goes on the current layer.
+- `array_linear` copies keep their source's layer, name, colour, material and
+  user strings. Group membership follows Rhino's Copy and Array commands: the
+  copies made at one step form new groups of their own, one per source group,
+  and the source's group is not enlarged.
+- `contour_curves` joins the fragments of each source and plane at the model
+  tolerance before counting them, so a plane lying on a face gives one closed
+  loop instead of open pieces. Each curve goes on its source's layer. Points
+  where a plane only touches an object are not reported.
+- `mcptest` covers the three: a two-hole profile on a flat and a tilted plane
+  becomes one outward-facing closed solid of the expected volume; zero and
+  in-plane directions, touching or noncoplanar holes and open curves are
+  refused; two grouped objects at seven stations give twelve copies at exact
+  offsets with layer, name, colour and user strings kept; a box gives closed
+  contours (also where the plane lies on its top face), an open surface gives
+  open ones, and a plane outside gives none; every refusal leaves the object
+  count unchanged.
 
 ### Contracts
 
 - `commands/save_document_copy.json`, `responses/save_document_copy_result.json`,
   and `save_document_copy` in the `protocol.json` command enum.
+- `commands/extrude_profile.json`, `commands/array_linear.json` and
+  `commands/contour_curves.json`, each with `additionalProperties: false`, the
+  matching `responses/*_result.json`, and the three names in the
+  `protocol.json` command enum.
 
 ## 0.5.2 — unreleased (prepared 2026-11-12)
 

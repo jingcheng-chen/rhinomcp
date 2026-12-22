@@ -336,6 +336,7 @@ class MockRhinoServer:
         "delete_object", "boolean_union", "boolean_difference",
         "boolean_intersection", "loft", "extrude_curve", "sweep1",
         "offset_curve", "pipe", "run_command",
+        "extrude_profile", "array_linear", "contour_curves",
         "execute_rhinoscript_python_code", "execute_rhinocommon_csharp_code",
         "undo", "redo", "create_layer", "delete_layer",
         "begin_undo_group", "end_undo_group",
@@ -363,6 +364,9 @@ class MockRhinoServer:
         "end_undo_group": (0, 5, 2),
         "get_last_change_result": (0, 5, 2),
         "save_document_copy": (0, 5, 3),
+        "extrude_profile": (0, 5, 3),
+        "array_linear": (0, 5, 3),
+        "contour_curves": (0, 5, 3),
     }
 
     # How many sessions' last change results the plugin keeps.
@@ -415,6 +419,9 @@ class MockRhinoServer:
             "sweep1": self._sweep1,
             "offset_curve": self._offset_curve,
             "pipe": self._pipe,
+            "extrude_profile": self._extrude_profile,
+            "array_linear": self._array_linear,
+            "contour_curves": self._contour_curves,
         }
         version = tuple(int(p) for p in self.plugin_version.split("-")[0].split("."))
         for name, added in self.COMMANDS_ADDED.items():
@@ -2011,6 +2018,247 @@ class MockRhinoServer:
             raise Exception("radius must be a positive number")
         rid = self._make_result_object(params.get("name") or "Pipe", "BREP")
         return {"result_ids": [rid], "count": 1, "message": "Pipe created 1 object(s)"}
+
+    _CURVE_TYPES = {"LINE", "POLYLINE", "CIRCLE", "ARC", "ELLIPSE", "CURVE"}
+    _NOT_CUTTABLE_TYPES = _CURVE_TYPES | {"POINT", "POINTS", "MESH", "TEXT", "TEXTDOT"}
+    ARRAY_LINEAR_MAX_COPIES = 1000
+    CONTOUR_CURVES_MAX_PLANES = 200
+
+    @staticmethod
+    def _vector(params: Dict, name: str, command: str) -> list:
+        value = params.get(name)
+        if not (
+            isinstance(value, list)
+            and len(value) == 3
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
+        ):
+            raise MockRhinoError(
+                "invalid_argument",
+                f"{command} {name} must be [x, y, z] with three finite numbers",
+                f"Pass {name} as three numbers in world coordinates, for example [0, 0, 1].",
+            )
+        return [float(v) for v in value]
+
+    def _source_objects(self, params: Dict, command: str) -> list:
+        """ArrayLinear.cs and ContourCurves.cs resolve every id before they
+        build anything, so one bad id refuses the whole call."""
+        ids = params.get("object_ids")
+        if not isinstance(ids, list) or not ids:
+            raise MockRhinoError(
+                "invalid_argument",
+                f"{command} object_ids must list at least one object id",
+                "Pass ids exactly as get_objects returns them.",
+            )
+        seen = set()
+        for oid in ids:
+            if oid in seen:
+                raise MockRhinoError(
+                    "invalid_argument",
+                    f"{command} object_ids lists {oid} more than once",
+                    "List each object id once.",
+                )
+            seen.add(oid)
+            if oid not in self.objects:
+                raise MockRhinoError(
+                    "not_found", f"Object not found: {oid}", self.OBJECT_NOT_FOUND_GUIDANCE
+                )
+        return [self.objects[oid] for oid in ids]
+
+    def _extrude_profile(self, params: Dict) -> Dict:
+        """Bookkeeping stand-in for ExtrudeProfile.cs. The mock has no curves to
+        check, so loop validity and the in-plane direction check are covered by
+        the in-Rhino test; the volume is the length times a unit profile area."""
+        direction = self._vector(params, "direction", "extrude_profile")
+        length = params.get("length")
+        if not isinstance(length, (int, float)) or isinstance(length, bool) or length <= 0:
+            raise MockRhinoError(
+                "invalid_argument",
+                f"extrude_profile length must be positive, got {length}",
+                "Pass a length greater than zero in model units; reverse direction "
+                "to extrude the other way.",
+            )
+        norm = sum(v * v for v in direction) ** 0.5
+        if norm == 0:
+            raise MockRhinoError(
+                "invalid_argument",
+                "extrude_profile direction must not be a zero vector",
+                "Pass a direction that leaves the profile plane, for example the "
+                "plane normal.",
+            )
+        outer = params.get("outer_curve_id")
+        inner = params.get("inner_curve_ids") or []
+        if len({outer, *inner}) != len(inner) + 1:
+            raise Exception("Outer and inner curve IDs must all be distinct")
+        for index, oid in enumerate([outer, *inner]):
+            role = "outer" if index == 0 else f"inner {index}"
+            if oid not in self.objects:
+                raise Exception(f"{role} curve object {oid} was not found")
+            if self.objects[oid].get("type") not in self._CURVE_TYPES:
+                raise Exception(f"Object {oid} is not a curve")
+
+        rid = self._make_result_object(params.get("name") or "", "BREP")
+        self._push_undo(("extrude_profile", [rid]))
+        return {
+            "id": rid,
+            "is_solid": True,
+            "face_count": 3 + len(inner),
+            "inner_loop_count": len(inner),
+            "extrusion_vector": [v / norm * length for v in direction],
+            "volume": float(length),
+            "message": f"Extruded one closed solid with {len(inner)} through-opening(s)",
+        }
+
+    def _array_linear(self, params: Dict) -> Dict:
+        """Copies at k × step for k = 1..count − 1, every attribute kept, as one
+        undo step. Mirrors ArrayLinear.cs's refusals and its row order."""
+        step = self._vector(params, "step", "array_linear")
+        if not any(step):
+            raise MockRhinoError(
+                "invalid_argument",
+                "array_linear step must not be a zero vector",
+                "Pass the offset between neighbouring instances in world "
+                "coordinates, for example [600, 0, 0].",
+            )
+        count = params.get("count")
+        if isinstance(count, bool) or not isinstance(count, int) or count < 2:
+            raise MockRhinoError(
+                "invalid_argument",
+                f"array_linear count must be at least 2, got {count}",
+                "count is the total number of instances including the originals; "
+                "2 makes one copy of each object.",
+            )
+        ids = params.get("object_ids")
+        limit = self.ARRAY_LINEAR_MAX_COPIES
+        if isinstance(ids, list) and len(ids) * (count - 1) > limit:
+            raise MockRhinoError(
+                "invalid_argument",
+                f"array_linear would make {len(ids) * (count - 1)} copies "
+                f"({len(ids)} object(s) × {count - 1} step(s)); the limit is "
+                f"{limit} per call",
+                "Lower count or pass fewer object_ids so that objects × "
+                f"(count − 1) is at most {limit}.",
+            )
+        sources = self._source_objects(params, "array_linear")
+
+        copies = []
+        for source in sources:
+            for k in range(1, count):
+                offset = [k * v for v in step]
+                copy = json.loads(json.dumps(source))
+                copy["id"] = str(uuid.uuid4())
+                box = source.get("bounding_box")
+                if box:
+                    copy["bounding_box"] = [
+                        [c + o for c, o in zip(corner, offset)] for corner in box
+                    ]
+                self.objects[copy["id"]] = copy
+                copies.append(
+                    {
+                        "source_id": source["id"],
+                        "step_index": k,
+                        "offset": offset,
+                        "id": copy["id"],
+                    }
+                )
+        self._push_undo(("array_linear", [c["id"] for c in copies]))
+        return {
+            "copy_count": len(copies),
+            "step": step,
+            "count": count,
+            "copies": copies,
+            "message": f"Made {len(copies)} copies of {len(sources)} object(s) "
+            f"across {count - 1} step(s)",
+        }
+
+    def _contour_curves(self, params: Dict) -> Dict:
+        """Stand-in for ContourCurves.cs over the objects' bounding boxes: a
+        plane that crosses a source's box gives one curve (open for a SURFACE,
+        closed for anything else), a plane that misses it gives none. Real cuts
+        are covered by the in-Rhino test."""
+        origin = self._vector(params, "origin", "contour_curves")
+        normal = self._vector(params, "normal", "contour_curves")
+        norm = sum(v * v for v in normal) ** 0.5
+        if norm == 0:
+            raise MockRhinoError(
+                "invalid_argument",
+                "contour_curves normal must not be a zero vector",
+                "Pass the direction the planes are stacked along, for example "
+                "[0, 0, 1] for horizontal cuts.",
+            )
+        unit = [v / norm for v in normal]
+        spacing = params.get("spacing")
+        if not isinstance(spacing, (int, float)) or isinstance(spacing, bool) or spacing <= 0:
+            raise MockRhinoError(
+                "invalid_argument",
+                f"contour_curves spacing must be positive, got {spacing}",
+                "Pass the distance between neighbouring planes in model units; "
+                "reverse normal to stack the other way.",
+            )
+        count = params.get("count")
+        limit = self.CONTOUR_CURVES_MAX_PLANES
+        if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= limit:
+            raise MockRhinoError(
+                "invalid_argument",
+                f"contour_curves count must be between 1 and {limit}, got {count}",
+                "count is the number of planes; split a taller stack into calls "
+                f"of at most {limit} planes.",
+            )
+        sources = self._source_objects(params, "contour_curves")
+        for source in sources:
+            if source.get("type") in self._NOT_CUTTABLE_TYPES:
+                raise MockRhinoError(
+                    "invalid_argument",
+                    f"contour_curves cannot cut object {source['id']}: it is not a "
+                    "surface, polysurface or extrusion",
+                    "Pass surfaces, polysurfaces or extrusions; use get_objects to "
+                    "check each object's type.",
+                )
+
+        def along(point):
+            return sum((p - o) * u for p, o, u in zip(point, origin, unit))
+
+        contours = []
+        added = []
+        for source in sources:
+            low_corner, high_corner = source.get("bounding_box") or [[0, 0, 0], [0, 0, 0]]
+            corners = [
+                [x, y, z]
+                for x in (low_corner[0], high_corner[0])
+                for y in (low_corner[1], high_corner[1])
+                for z in (low_corner[2], high_corner[2])
+            ]
+            low = min(along(c) for c in corners)
+            high = max(along(c) for c in corners)
+            is_open = source.get("type") == "SURFACE"
+            planes = []
+            for index in range(count):
+                offset = index * spacing
+                curve_ids = []
+                if low <= offset <= high:
+                    cid = self._make_result_object("", "CURVE")
+                    self.objects[cid]["layer"] = source.get("layer", self.current_layer)
+                    curve_ids.append(cid)
+                    added.append(cid)
+                planes.append(
+                    {
+                        "index": index,
+                        "offset": offset,
+                        "curve_ids": curve_ids,
+                        "closed_count": 0 if is_open else len(curve_ids),
+                        "open_count": len(curve_ids) if is_open else 0,
+                    }
+                )
+            contours.append({"source_id": source["id"], "planes": planes})
+        self._push_undo(("contour_curves", added))
+        return {
+            "normal": unit,
+            "spacing": spacing,
+            "count": count,
+            "curve_count": len(added),
+            "contours": contours,
+            "message": f"Added {len(added)} contour curve(s) from {len(sources)} "
+            f"object(s) at {count} plane(s)",
+        }
 
     def _get_commands(self, params: Dict) -> Dict:
         """Mock listing of Rhino command names."""

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "extrude_profile_result.json",
+  "title": "ExtrudeProfile Response",
+  "description": "The one closed solid extrude_profile added.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "$ref": "../common/definitions.json#/$defs/guid",
+      "description": "The created solid"
+    },
+    "is_solid": {
+      "type": "boolean",
+      "const": true,
+      "description": "The result is a closed Brep; anything else is refused"
+    },
+    "face_count": {
+      "type": "integer",
+      "minimum": 3
+    },
+    "inner_loop_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Through-openings, one per inner curve"
+    },
+    "extrusion_vector": {
+      "$ref": "../common/definitions.json#/$defs/vector3d",
+      "description": "Unit direction × length, as applied"
+    },
+    "volume": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Volume of the solid in cubic model units"
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "is_solid",
+    "face_count",
+    "inner_loop_count",
+    "extrusion_vector",
+    "volume"
+  ],
+  "additionalProperties": false
+}

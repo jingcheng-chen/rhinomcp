@@ -10,8 +10,9 @@ The agent can already reach every Rhino operation:
 
 - Dedicated tools cover the operations agents use most: `loft`, `sweep1`,
   `pipe`, `extrude_curve`, `offset_curve`, `split_curve`,
-  `project_curve`, `section_profile`, the three booleans, and
-  `create_planar_region`.
+  `project_curve`, `section_profile`, the three booleans,
+  `create_planar_region`, `extrude_profile`, `array_linear` and
+  `contour_curves`.
 - Everything else is reachable through `execute_rhinoscript_python_code`
   (rhinoscriptsyntax) and `execute_rhinocommon_csharp_code` (all of
   RhinoCommon), and the `rhinoscript_docs` tools help the agent find the

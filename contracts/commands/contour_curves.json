@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contour_curves.json",
+  "title": "ContourCurves Command",
+  "description": "Cut surfaces, polysurfaces and extrusions with a stack of parallel planes and add the cuts to the document as curves on each source's layer. Plane k passes through origin + k × spacing × unit normal, k from 0. A plane that misses a source is reported with no curves.",
+  "type": "object",
+  "properties": {
+    "object_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/definitions.json#/$defs/guid"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Distinct surfaces, polysurfaces or extrusions to cut"
+    },
+    "origin": {
+      "$ref": "../common/definitions.json#/$defs/point3d",
+      "description": "A point on plane 0, in world coordinates"
+    },
+    "normal": {
+      "$ref": "../common/definitions.json#/$defs/vector3d",
+      "description": "Direction the planes are stacked along. Normalized by the plugin; must not be zero."
+    },
+    "spacing": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Distance between neighbouring planes, in model units"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "Number of planes"
+    }
+  },
+  "required": [
+    "object_ids",
+    "origin",
+    "normal",
+    "spacing",
+    "count"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "object_ids": [
+        "12345678-1234-1234-1234-123456789012"
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "spacing": 500,
+      "count": 5
+    }
+  ]
+}
