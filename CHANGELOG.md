@@ -74,6 +74,12 @@ the new commands with update advice.
   the plugin. When `input_name` is given, the wrapper omits `input_index` so
   the named port wins. The contract and docstring document value targets,
   including that writing a component input replaces its existing sources.
+- Works with mcp SDK 2.0.0 through 2.4.0. On 2.0.0 the server failed at import
+  because the SDK tried to derive an output schema for `capture_viewport`. From
+  SDK 2.4.0 on, tools that return an object send it directly as
+  `structuredContent` instead of under a `result` key, and their `outputSchema`
+  says so. Text content holds the same JSON, now without indentation. SDK 2.4.0
+  needs Python 3.11; on Python 3.10 the newest usable SDK is 2.3.0.
 
 ### Plugin (`rhinomcp` on Yak)
 

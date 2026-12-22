@@ -34,6 +34,8 @@ METADATA_FIELDS = (
         destructive_hint=False,
         open_world_hint=False,
     ),
+    # Image has no JSON schema; mcp 2.0 fails at import if it tries to derive one.
+    structured_output=False,
 )
 def capture_viewport(
     ctx: Context,
