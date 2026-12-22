@@ -6,6 +6,9 @@
 *.cmd text eol=crlf
 *.sln text eol=crlf
 
+# Patches must keep the exact line endings of the files they apply to.
+*.patch -text
+
 # Never line-ending convert binary files.
 *.png binary
 *.jpg binary

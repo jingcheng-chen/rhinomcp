@@ -31,7 +31,8 @@ def gh_set_parameter_value(
 ) -> Dict[str, Any]:
     """Set a slider, toggle, panel, value list, or regular input parameter value.
 
-    Select the input by input_name (or nickname) or by input_index. When
+    Select the input by input_name or by input_index. input_name matches the
+    input's name or nickname; the nickname argument selects the component. When
     input_name is given it takes precedence and input_index is not sent;
     otherwise input_index selects the input (default 0).
     """
