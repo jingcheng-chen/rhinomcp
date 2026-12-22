@@ -78,7 +78,9 @@ async def test_sdk_output_has_positive_zero(connection, tool):
 
     wire = json.loads(output.model_dump_json(by_alias=True))
     assert not wire["isError"]
-    result = wire["structuredContent"]["result"]
+    # mcp before 2.4 wraps typing.Dict results in {"result": ...}; 2.4 sends them bare.
+    structured = wire["structuredContent"]
+    result = structured.get("result", structured)
     if tool == "get_objects":
         result = json.loads(result)
     point = result["geometry"]["points"][0]
