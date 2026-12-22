@@ -19,6 +19,10 @@ jobs:
   test:
     name: Run Tests Before Publish
     runs-on: ubuntu-latest
+    env:
+      # Test the newest releases, as `uvx rhinomcp` gets. Without this,
+      # `uv run` syncs the environment back to uv.lock.
+      UV_NO_SYNC: "1"
 
     steps:
       - uses: actions/checkout@v6
@@ -37,6 +41,7 @@ jobs:
         run: |
           uv venv
           uv pip install -e ".[dev]"
+          uv pip list
 
       - name: Run tests
         working-directory: server
