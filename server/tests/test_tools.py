@@ -2098,6 +2098,44 @@ class TestGrasshopperTools:
         )
 
     @patch("rhinomcp.tools._grasshopper_common.get_rhino_connection")
+    def test_gh_build_graph_value_name_wins_over_input_index(self, mock_get_conn):
+        from rhinomcp.tools.grasshopper_build import gh_build_graph
+
+        mock_conn = MagicMock()
+        mock_conn.send_command.return_value = {"success": True}
+        mock_get_conn.return_value = mock_conn
+
+        gh_build_graph(
+            ctx=None,
+            components=[{"alias": "div", "component_name": "Division"}],
+            values=[
+                {
+                    "target": "div",
+                    "value": 2.0,
+                    "input_name": "B",
+                    "input_index": 0,
+                    "decimals": 2,
+                },
+                {"target": "div", "value": 3.0, "input_index": 1},
+                {"target": "div", "value": 4.0},
+            ],
+            recompute=False,
+        )
+
+        params = mock_conn.send_command.call_args[0][1]
+        assert params["values"] == [
+            {
+                "target": "div",
+                "value": 2.0,
+                "input_name": "B",
+                "decimals": 2,
+            },
+            {"target": "div", "value": 3.0, "input_index": 1},
+            {"target": "div", "value": 4.0},
+        ]
+        assert "input_index" not in params["values"][0]
+
+    @patch("rhinomcp.tools._grasshopper_common.get_rhino_connection")
     def test_gh_mutate_graph_tool(self, mock_get_conn):
         from rhinomcp.tools.grasshopper_mutation import gh_mutate_graph
 

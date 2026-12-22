@@ -332,7 +332,10 @@ def test_new_commands():
                 {"alias": "by_guid", "component_guid": GUID, "nickname": "ByGuid"}
             ],
             "connections": [{"source": "slider_a", "target": "add", "target_input_index": 0}],
-            "values": [{"target": "slider_a", "value": 4.0, "decimals": 1}],
+            "values": [
+                {"target": "slider_a", "value": 4.0, "decimals": 1},
+                {"target": "add", "value": 2.0, "input_name": "B"}
+            ],
             "preview_updates": {"enabled": False},
             "preview_policy": {"mode": "only", "targets": ["add"], "scope": ["slider_a", "add"]},
             "groups": [
@@ -1009,6 +1012,10 @@ def test_invalid_examples():
         ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "layout": {"max_columns": 0}}, "gh_build_graph bad layout max_columns"),
         ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "open_canvas": "yes"}, "gh_build_graph open_canvas not boolean"),
         ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "groups": [{"name": "G", "members": ["add"]}]}, "gh_build_graph group members instead of targets"),
+        ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "values": [{"value": 2}]}, "gh_build_graph value update missing target"),
+        ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "values": [{"target": "add", "value": 2, "target_input_index": 0}]}, "gh_build_graph value update wrong nested input-index key"),
+        ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "values": [{"target": "add", "value": 2, "input_index": -1}]}, "gh_build_graph value update negative input index"),
+        ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "values": [{"target": "add", "value": 2, "input_name": ""}]}, "gh_build_graph value update empty input name"),
         ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "groups": [{"name": "G", "color": [1, 2, 3, 4, 5]}]}, "gh_build_graph group color with five values"),
         ("commands/gh_build_graph.json", {"components": [{"alias": "add", "component_name": "Addition"}], "preview_policy": {"mode": "only"}}, "gh_build_graph preview policy missing targets"),
         ("commands/gh_mutate_graph.json", {"operations": []}, "gh_mutate_graph empty operations"),

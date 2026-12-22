@@ -67,6 +67,13 @@ the new commands with update advice.
   default `output_index`/`input_index` when `output_name`/`input_name` is
   given. The named selector takes precedence instead of being overridden by
   index 0 in the plugin; without a name the default index behavior is unchanged.
+- `gh_build_graph` `values` entries now expose their structured shape to MCP
+  clients: `target` and `value` are required, optional `input_name`,
+  `input_index`, `min`, `max` and `decimals` carry descriptions and bounds,
+  and unexpected nested keys are refused by tool validation before reaching
+  the plugin. When `input_name` is given, the wrapper omits `input_index` so
+  the named port wins. The contract and docstring document value targets,
+  including that writing a component input replaces its existing sources.
 - Works with mcp SDK 2.0.0 through 2.4.0. On 2.0.0 the server failed at import
   because the SDK tried to derive an output schema for `capture_viewport`. From
   SDK 2.4.0 on, tools that return an object send it directly as
