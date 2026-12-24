@@ -54,14 +54,20 @@ namespace rhinomcp.Serializers
             };
         }
 
+        // Six decimals: finer than any modeling tolerance, and it drops the
+        // binary noise of a transformed box (16.666666666666668), which
+        // lengthens every listing of objects without telling the reader more.
         public static JArray SerializeBBox(BoundingBox bbox)
         {
             return new JArray
             {
-                new JArray { bbox.Min.X, bbox.Min.Y, bbox.Min.Z },
-                new JArray { bbox.Max.X, bbox.Max.Y, bbox.Max.Z }
+                new JArray { RoundBBoxCoordinate(bbox.Min.X), RoundBBoxCoordinate(bbox.Min.Y), RoundBBoxCoordinate(bbox.Min.Z) },
+                new JArray { RoundBBoxCoordinate(bbox.Max.X), RoundBBoxCoordinate(bbox.Max.Y), RoundBBoxCoordinate(bbox.Max.Z) }
             };
         }
+
+        // Adding 0.0 turns a value that rounded to -0 into 0.
+        private static double RoundBBoxCoordinate(double value) => Math.Round(value, 6) + 0.0;
 
         public static JObject SerializeLayer(Layer layer)
         {

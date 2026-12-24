@@ -1345,6 +1345,33 @@ public partial class RhinoMCPFunctions
             results["modify_object_no_shear"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
         }
 
+        // Test: bounding boxes are serialized to six decimals, with no -0. A
+        // box that went through a transform carries binary noise in its
+        // coordinates (16.666666666666668), and a value just below zero must
+        // not come out as -0.
+        try
+        {
+            var noisy = new BoundingBox(
+                new Point3d(-100.0 / 3, -1e-9, 0.1 + 0.2),
+                new Point3d(50.0 / 3, 2.0000004, 5));
+            var box = rhinomcp.Serializers.Serializer.SerializeBBox(noisy);
+            double[] expected = { -33.333333, 0, 0.3, 16.666667, 2, 5 };
+            for (int i = 0; i < 6; i++)
+            {
+                double value = (double)box[i / 3][i % 3];
+                if (value != expected[i])
+                    throw new Exception("bounding box coordinate " + i + " is " + value.ToString("R") + ", expected " + expected[i]);
+                if (value == 0 && double.IsNegative(value))
+                    throw new Exception("bounding box coordinate " + i + " is -0");
+            }
+            results["bounding_box_rounding"] = new JObject { ["status"] = "pass" };
+            VisualUpdate("bounding boxes are rounded to six decimals");
+        }
+        catch (Exception e)
+        {
+            results["bounding_box_rounding"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+        }
+
         // Test: get_document_summary.object_count reports active objects only, so
         // it equals objects_by_type and is not inflated by undoable-deleted
         // entries. Create three, delete one (leaving a tombstone), and check.
