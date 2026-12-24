@@ -25,7 +25,7 @@
     "skipped_count": {
       "type": "integer",
       "minimum": 1,
-      "description": "Delete-all only: objects Rhino left in place, such as locked objects or objects on locked layers"
+      "description": "Delete-all only: objects Rhino left in place, such as locked or hidden objects, or objects on locked layers"
     },
     "scope": {
       "type": "string",

@@ -18,7 +18,7 @@ public partial class RhinoMCPFunctions
         JArray objectParameters = (JArray)parameters["objects"];
 
         var doc = RhinoDoc.ActiveDoc;
-        var objects = doc.Objects.ToList();
+        var objects = AllObjects(doc);
 
         if (all && objectParameters.Count == 1)
         {
