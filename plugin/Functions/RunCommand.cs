@@ -28,7 +28,7 @@ public partial class RhinoMCPFunctions
         bool echo = parameters["echo"]?.ToObject<bool>() ?? false;
 
         var doc = RhinoDoc.ActiveDoc;
-        var stall = new PromptStall(PromptStallMilliseconds);
+        var stall = new PromptStall(PromptStallMilliseconds, PromptPollMilliseconds * 3);
         var clock = Stopwatch.StartNew();
         string stalledPrompt = null;
         bool finished = false;
@@ -43,8 +43,14 @@ public partial class RhinoMCPFunctions
             {
                 Interlocked.Exchange(ref posted, 0);
                 if (finished || doc == null) return;
-                if (!stall.Observe(RhinoGet.InGet(doc), clock.ElapsedMilliseconds)) return;
-                stalledPrompt ??= RhinoApp.CommandPrompt;
+                // The prompt and the keystroke belong to the application, not
+                // to a document, and on the Mac the active document can change
+                // while a command runs. Only look and act while the document
+                // this command runs in is the active one.
+                bool active = RhinoDoc.ActiveDoc?.RuntimeSerialNumber == doc.RuntimeSerialNumber;
+                string prompt = active && RhinoGet.InGet(doc) ? RhinoApp.CommandPrompt ?? "" : null;
+                if (!stall.Observe(prompt, clock.ElapsedMilliseconds)) return;
+                stalledPrompt ??= prompt;
                 // The cancel event is only seen once the Get wakes, and the
                 // keystroke wakes it. The keystroke alone does not do: at a
                 // prompt with a default value its Enter accepts the default,
@@ -108,34 +114,46 @@ public partial class RhinoMCPFunctions
 
 /// <summary>
 /// Decides when a command that waits for input has waited long enough to be
-/// cancelled. It is fed observations made on Rhino's UI thread: whether a Get
-/// is waiting, and the time. A command that asks again after a cancel is
+/// cancelled. It is fed observations made on Rhino's UI thread: the prompt of
+/// the Get that is waiting, or null when none is, and the time. The wait is
+/// counted at one prompt and over observations that follow each other
+/// closely: none is made while a command computes, so a gap means the command
+/// was busy, not waiting. A command that asks again after a cancel is
 /// cancelled again, one stall period later.
 /// </summary>
 internal sealed class PromptStall
 {
     private readonly long _stallMilliseconds;
-    private long? _waitingSince;
+    private readonly long _maxGapMilliseconds;
+    private string _prompt;
+    private long _waitingSince;
+    private long _lastSeenWaiting;
     private long? _cancelSentAt;
 
-    public PromptStall(long stallMilliseconds)
+    public PromptStall(long stallMilliseconds, long maxGapMilliseconds)
     {
         _stallMilliseconds = stallMilliseconds;
+        _maxGapMilliseconds = maxGapMilliseconds;
     }
 
     /// <summary>True once Observe has asked for a cancel.</summary>
     public bool CancelSent => _cancelSentAt.HasValue;
 
     /// <summary>Returns true when the caller should cancel the command now.</summary>
-    public bool Observe(bool waitingForInput, long nowMilliseconds)
+    public bool Observe(string waitingAtPrompt, long nowMilliseconds)
     {
-        if (!waitingForInput)
+        if (waitingAtPrompt == null)
         {
-            _waitingSince = null;
+            _prompt = null;
             return false;
         }
-        _waitingSince ??= nowMilliseconds;
-        if (nowMilliseconds - _waitingSince.Value < _stallMilliseconds) return false;
+        if (_prompt != waitingAtPrompt || nowMilliseconds - _lastSeenWaiting > _maxGapMilliseconds)
+        {
+            _prompt = waitingAtPrompt;
+            _waitingSince = nowMilliseconds;
+        }
+        _lastSeenWaiting = nowMilliseconds;
+        if (nowMilliseconds - _waitingSince < _stallMilliseconds) return false;
         if (_cancelSentAt.HasValue && nowMilliseconds - _cancelSentAt.Value < _stallMilliseconds) return false;
         _cancelSentAt = nowMilliseconds;
         return true;

@@ -2379,31 +2379,56 @@ public partial class RhinoMCPFunctions
 
         // Test: PromptStall, which run_command asks whether a command has waited
         // at a prompt long enough to be cancelled. A command that is not waiting
-        // is never cancelled, waiting has to last the whole stall period, and a
+        // is never cancelled. The wait has to last the whole stall period at one
+        // prompt, seen in observations that follow each other closely, and a
         // command that keeps asking is cancelled again one period later.
         try
         {
-            var stall = new PromptStall(1000);
-            var steps = new (bool waiting, long now, bool cancel)[]
+            void Feed(PromptStall stall, (string prompt, long now, bool cancel)[] steps, string label)
             {
-                (false, 0, false), (false, 5000, false),      // computing: never
-                (true, 5100, false), (true, 6000, false),     // waiting, not long enough
-                (false, 6050, false),                         // input arrived: start over
-                (true, 6100, false), (true, 7099, false),
-                (true, 7100, true),                           // one full period at the prompt
-                (true, 7300, false), (true, 8099, false),     // cancel sent, give it time
-                (true, 8100, true),                           // still asking: cancel again
-            };
-            for (int i = 0; i < steps.Length; i++)
-            {
-                bool cancel = stall.Observe(steps[i].waiting, steps[i].now);
-                if (cancel != steps[i].cancel)
-                    throw new Exception("step " + i + " at " + steps[i].now + " ms: cancel was " + cancel);
-                if (i < 7 && stall.CancelSent)
-                    throw new Exception("CancelSent before any cancel, at step " + i);
+                for (int i = 0; i < steps.Length; i++)
+                {
+                    bool cancel = stall.Observe(steps[i].prompt, steps[i].now);
+                    if (cancel != steps[i].cancel)
+                        throw new Exception(label + ": step " + i + " at " + steps[i].now + " ms: cancel was " + cancel);
+                }
             }
-            if (!stall.CancelSent)
+
+            var steady = new PromptStall(1000, 600);
+            Feed(steady, new (string, long, bool)[]
+            {
+                (null, 0, false), (null, 5000, false),                      // computing: never
+                ("End of line", 5100, false), ("End of line", 5600, false),
+                ("End of line", 6099, false),
+                ("End of line", 6100, true),                                // one full period
+                ("End of line", 6600, false), ("End of line", 7099, false), // cancel sent, give it time
+                ("End of line", 7100, true),                                // still asking: again
+            }, "steady wait");
+            if (!steady.CancelSent)
                 throw new Exception("CancelSent is false after a cancel");
+
+            // A second prompt right after the first does not inherit its wait.
+            var twoPrompts = new PromptStall(1000, 600);
+            Feed(twoPrompts, new (string, long, bool)[]
+            {
+                ("Start of line", 0, false), ("Start of line", 500, false), ("Start of line", 950, false),
+                ("End of line", 1000, false), ("End of line", 1500, false), ("End of line", 1999, false),
+                ("End of line", 2000, true),
+            }, "two prompts");
+
+            // No observation is made while the command computes, so after a gap
+            // the same prompt has only just been reached.
+            var gap = new PromptStall(1000, 600);
+            Feed(gap, new (string, long, bool)[]
+            {
+                ("Next point", 0, false), ("Next point", 200, false),
+                ("Next point", 3000, false),                                // 2.8 s without an observation
+                ("Next point", 3500, false), ("Next point", 3999, false),
+                ("Next point", 4000, true),
+            }, "gap");
+            if (twoPrompts.CancelSent != true || new PromptStall(1000, 600).CancelSent)
+                throw new Exception("CancelSent does not follow the cancels");
+
             results["run_command_prompt_stall"] = new JObject { ["status"] = "pass" };
             VisualUpdate("run_command cancels a command left at a prompt");
         }
