@@ -2377,6 +2377,41 @@ public partial class RhinoMCPFunctions
             results["boolean_dry_run_difference_and_intersection"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
         }
 
+        // Test: PromptStall, which run_command asks whether a command has waited
+        // at a prompt long enough to be cancelled. A command that is not waiting
+        // is never cancelled, waiting has to last the whole stall period, and a
+        // command that keeps asking is cancelled again one period later.
+        try
+        {
+            var stall = new PromptStall(1000);
+            var steps = new (bool waiting, long now, bool cancel)[]
+            {
+                (false, 0, false), (false, 5000, false),      // computing: never
+                (true, 5100, false), (true, 6000, false),     // waiting, not long enough
+                (false, 6050, false),                         // input arrived: start over
+                (true, 6100, false), (true, 7099, false),
+                (true, 7100, true),                           // one full period at the prompt
+                (true, 7300, false), (true, 8099, false),     // cancel sent, give it time
+                (true, 8100, true),                           // still asking: cancel again
+            };
+            for (int i = 0; i < steps.Length; i++)
+            {
+                bool cancel = stall.Observe(steps[i].waiting, steps[i].now);
+                if (cancel != steps[i].cancel)
+                    throw new Exception("step " + i + " at " + steps[i].now + " ms: cancel was " + cancel);
+                if (i < 7 && stall.CancelSent)
+                    throw new Exception("CancelSent before any cancel, at step " + i);
+            }
+            if (!stall.CancelSent)
+                throw new Exception("CancelSent is false after a cancel");
+            results["run_command_prompt_stall"] = new JObject { ["status"] = "pass" };
+            VisualUpdate("run_command cancels a command left at a prompt");
+        }
+        catch (Exception e)
+        {
+            results["run_command_prompt_stall"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+        }
+
         // Cleanup
         if (!visualMode)
         {

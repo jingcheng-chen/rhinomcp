@@ -1,11 +1,21 @@
 using System;
+using System.Diagnostics;
+using System.Threading;
 using Newtonsoft.Json.Linq;
 using Rhino;
+using Rhino.Input;
 
 namespace RhinoMCPPlugin.Functions;
 
 public partial class RhinoMCPFunctions
 {
+    // A command that still wants input when its command string runs out waits
+    // at its prompt for someone to type. The caller cannot see that prompt: it
+    // only gets a timeout, and Rhino stays inside the command. A command left
+    // waiting this long is cancelled, and the result names the prompt.
+    private const int PromptStallMilliseconds = 1000;
+    private const int PromptPollMilliseconds = 200;
+
     [McpCommand("run_command")]
     public JObject RunCommand(JObject parameters)
     {
@@ -16,6 +26,33 @@ public partial class RhinoMCPFunctions
         }
 
         bool echo = parameters["echo"]?.ToObject<bool>() ?? false;
+
+        var doc = RhinoDoc.ActiveDoc;
+        var stall = new PromptStall(PromptStallMilliseconds);
+        var clock = Stopwatch.StartNew();
+        string stalledPrompt = null;
+        bool finished = false;
+        int posted = 0;
+        // The timer thread only posts. Rhino is asked on its UI thread, which
+        // runs posted work while a command waits for input and not while one
+        // computes, so a busy command is never taken for a waiting one.
+        var poll = new Timer(_ =>
+        {
+            if (Interlocked.Exchange(ref posted, 1) == 1) return;
+            RhinoApp.InvokeOnUiThread(new Action(() =>
+            {
+                Interlocked.Exchange(ref posted, 0);
+                if (finished || doc == null) return;
+                if (!stall.Observe(RhinoGet.InGet(doc), clock.ElapsedMilliseconds)) return;
+                stalledPrompt ??= RhinoApp.CommandPrompt;
+                // The cancel event is only seen once the Get wakes, and the
+                // keystroke wakes it. The keystroke alone does not do: at a
+                // prompt with a default value its Enter accepts the default,
+                // and a circle left at "Radius <1.000>" was drawn with radius 1.
+                RhinoApp.PostCancelEvent(doc.RuntimeSerialNumber);
+                RhinoApp.SendKeystrokes("!", true);
+            }));
+        }, null, PromptPollMilliseconds, PromptPollMilliseconds);
 
         bool previousCapture = RhinoApp.CommandWindowCaptureEnabled;
         RhinoApp.CommandWindowCaptureEnabled = true;
@@ -38,6 +75,8 @@ public partial class RhinoMCPFunctions
         }
         finally
         {
+            finished = true;
+            poll.Dispose();
             RhinoApp.CommandWindowCaptureEnabled = previousCapture;
         }
 
@@ -52,11 +91,53 @@ public partial class RhinoMCPFunctions
             ran = false;
         }
 
-        return new JObject
+        // RunScript can answer true for a string of several commands when an
+        // earlier one finished and a later one was cancelled here, so a cancel
+        // always makes the result a failure.
+        var result = new JObject
         {
-            ["success"] = ran,
+            ["success"] = ran && !stall.CancelSent,
             ["command"] = command,
             ["output"] = output
         };
+        if (stall.CancelSent)
+            result["cancelled_at_prompt"] = stalledPrompt ?? "";
+        return result;
+    }
+}
+
+/// <summary>
+/// Decides when a command that waits for input has waited long enough to be
+/// cancelled. It is fed observations made on Rhino's UI thread: whether a Get
+/// is waiting, and the time. A command that asks again after a cancel is
+/// cancelled again, one stall period later.
+/// </summary>
+internal sealed class PromptStall
+{
+    private readonly long _stallMilliseconds;
+    private long? _waitingSince;
+    private long? _cancelSentAt;
+
+    public PromptStall(long stallMilliseconds)
+    {
+        _stallMilliseconds = stallMilliseconds;
+    }
+
+    /// <summary>True once Observe has asked for a cancel.</summary>
+    public bool CancelSent => _cancelSentAt.HasValue;
+
+    /// <summary>Returns true when the caller should cancel the command now.</summary>
+    public bool Observe(bool waitingForInput, long nowMilliseconds)
+    {
+        if (!waitingForInput)
+        {
+            _waitingSince = null;
+            return false;
+        }
+        _waitingSince ??= nowMilliseconds;
+        if (nowMilliseconds - _waitingSince.Value < _stallMilliseconds) return false;
+        if (_cancelSentAt.HasValue && nowMilliseconds - _cancelSentAt.Value < _stallMilliseconds) return false;
+        _cancelSentAt = nowMilliseconds;
+        return true;
     }
 }
