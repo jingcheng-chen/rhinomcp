@@ -30,8 +30,9 @@ an object that had been deleted.
 
 ### Server (`rhinomcp` on PyPI)
 
-- The `delete_object` description says that hidden objects, like locked ones,
-  stay in place and are counted in `skipped_count`.
+- The `delete_object` description and the message of a delete-all result say
+  that hidden objects, like locked ones, stay in place and are counted in
+  `skipped_count`. The message used to call every skipped object locked.
 
 ## 0.5.3 — unreleased (prepared 2026-12-22)
 

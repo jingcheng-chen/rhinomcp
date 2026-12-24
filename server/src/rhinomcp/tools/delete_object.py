@@ -62,8 +62,8 @@ def delete_object(
         if skipped:
             response["skipped_count"] = skipped
             message = (
-                f"Deleted {count} object(s); {skipped} locked object(s) or "
-                "object(s) on locked layers were left in place."
+                f"Deleted {count} object(s); {skipped} locked or hidden "
+                "object(s), or object(s) on locked layers, were left in place."
             )
         response["message"] = message
         return response
