@@ -28,7 +28,7 @@ public partial class RhinoMCPFunctions
             // the undo record the dispatcher opened, so one wrong call wiped the
             // model with no way back (issue #89). Deleted this way, one Ctrl+Z
             // (or the undo tool) restores everything.
-            var ids = doc.Objects.Select(o => o.Id).ToList();
+            var ids = AllObjects(doc).Select(o => o.Id).ToList();
             int deleted = ids.Count == 0 ? 0 : doc.Objects.Delete(ids, true);
             doc.Views.Redraw();
             var result = new JObject()
@@ -37,7 +37,8 @@ public partial class RhinoMCPFunctions
                 ["count"] = deleted,
                 ["scope"] = "all",
             };
-            // Locked objects, and objects on locked layers, are not deleted.
+            // Locked and hidden objects, and objects on locked layers, are not
+            // deleted.
             if (deleted < ids.Count)
                 result["skipped_count"] = ids.Count - deleted;
             return result;

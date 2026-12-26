@@ -3,6 +3,10 @@ from mcp.types import ToolAnnotations
 from rhinomcp.server import get_rhino_connection, mcp, logger
 from typing import Any, List, Dict
 
+# Above this many created objects the ids are left out of the answer, like the
+# id arrays of the plugin's change-delta: a long list costs more than it tells.
+CREATED_ID_CAP = 50
+
 
 @mcp.tool(
     title="Create objects",
@@ -41,7 +45,11 @@ def create_objects(ctx: Context, objects: List[Dict[str, Any]]) -> str:
     repeating it.
 
     Returns:
-    A message indicating the created objects.
+    A message with the number of objects created, then one line per created
+    object with its position in the list, its name and its id, for example
+    "item 0 'Point 1': 3f2a...". Use these ids in later calls instead of
+    listing the document again. A batch that creates more than 50 objects gets
+    the count only; list those with get_objects.
 
     Examples of params:
     [
@@ -105,9 +113,26 @@ def create_objects(ctx: Context, objects: List[Dict[str, Any]]) -> str:
         failure_count = result.get("failure_count", 0)
         total = result.get("total", len(objects))
 
+        # The id of each created object, in the order the items were given.
+        # Failed items carry an error instead of an id and are skipped here.
+        created = [
+            f"{labels.get(key, key)}: {item['id']}"
+            for key, item in (result.get("objects") or {}).items()
+            if isinstance(item, dict) and item.get("id")
+        ]
+        if not created:
+            ids = ""
+        elif len(created) > CREATED_ID_CAP:
+            ids = (
+                f"\nIds are not listed for more than {CREATED_ID_CAP} objects; "
+                "list them with get_objects."
+            )
+        else:
+            ids = "\n" + "\n".join(created)
+
         # Build response message
         if failure_count == 0:
-            return f"Successfully created {success_count} object(s)"
+            return f"Successfully created {success_count} object(s){ids}"
         elif success_count == 0:
             errors = result.get("errors", [])
             error_details = "; ".join(
@@ -119,7 +144,7 @@ def create_objects(ctx: Context, objects: List[Dict[str, Any]]) -> str:
             error_details = "; ".join(
                 f"{labels.get(e['name'], e['name'])}: {e['error']}" for e in errors
             )
-            return f"Partial success: Created {success_count}/{total} objects. {failure_count} failed: {error_details}"
+            return f"Partial success: Created {success_count}/{total} objects. {failure_count} failed: {error_details}{ids}"
     except Exception as e:
         logger.error(f"Error creating objects: {str(e)}")
         raise

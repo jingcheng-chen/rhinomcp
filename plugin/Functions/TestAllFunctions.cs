@@ -1345,6 +1345,45 @@ public partial class RhinoMCPFunctions
             results["modify_object_no_shear"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
         }
 
+        // Test: bounding boxes are serialized to six decimals, with no -0. A
+        // box that went through a transform carries binary noise in its
+        // coordinates (16.666666666666668), and a value just below zero must
+        // not come out as -0.
+        try
+        {
+            var noisy = new BoundingBox(
+                new Point3d(-100.0 / 3, -1e-9, 0.1 + 0.2),
+                new Point3d(50.0 / 3, 2.0000004, 5));
+            var box = rhinomcp.Serializers.Serializer.SerializeBBox(noisy);
+            double[] expected = { -33.333333, 0, 0.3, 16.666667, 2, 5 };
+            for (int i = 0; i < 6; i++)
+            {
+                double value = (double)box[i / 3][i % 3];
+                if (value != expected[i])
+                    throw new Exception("bounding box coordinate " + i + " is " + value.ToString("R") + ", expected " + expected[i]);
+                if (value == 0 && double.IsNegative(value))
+                    throw new Exception("bounding box coordinate " + i + " is -0");
+            }
+
+            // A point has no thickness to absorb the rounding, so get_objects
+            // has to find it by the rounded box it reported.
+            var thirdId = doc.Objects.AddPoint(new Point3d(2720.0 / 3, 2725.0 / 3, 2730.0 / 3));
+            JArray reported = rhinomcp.Serializers.Serializer.SerializeBBox(
+                doc.Objects.FindId(thirdId).Geometry.GetBoundingBox(true));
+            var foundByBox = (JArray)GetObjects(new JObject { ["bbox_filter"] = reported })["objects"];
+            bool foundItself = System.Linq.Enumerable.Any(foundByBox, o => (string)o["id"] == thirdId.ToString());
+            doc.Objects.Delete(thirdId, true);
+            if (!foundItself)
+                throw new Exception("get_objects does not find a point by its own bounding box");
+
+            results["bounding_box_rounding"] = new JObject { ["status"] = "pass" };
+            VisualUpdate("bounding boxes are rounded to six decimals");
+        }
+        catch (Exception e)
+        {
+            results["bounding_box_rounding"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+        }
+
         // Test: get_document_summary.object_count reports active objects only, so
         // it equals objects_by_type and is not inflated by undoable-deleted
         // entries. Create three, delete one (leaving a tombstone), and check.
@@ -1380,6 +1419,46 @@ public partial class RhinoMCPFunctions
         catch (Exception e)
         {
             results["live_object_count"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+        }
+
+        // Test: AllObjects, which delete_object(all) and modify_objects(all)
+        // enumerate, returns hidden objects and leaves out an object that was
+        // deleted and is still undoable. LINQ on doc.Objects did neither:
+        // Select() met a null entry for each hidden or deleted object, so
+        // delete_object(all) failed, and ToList() returned the deleted objects,
+        // so modify_objects(all) reported objects it could not find.
+        try
+        {
+            var keptId = doc.Objects.AddPoint(new Point3d(903, 903, 903));
+            var hiddenId = doc.Objects.AddPoint(new Point3d(904, 904, 904),
+                new Rhino.DocObjects.ObjectAttributes { Mode = Rhino.DocObjects.ObjectMode.Hidden });
+            var deletedId = doc.Objects.AddPoint(new Point3d(905, 905, 905));
+            doc.Objects.Delete(deletedId, true);   // leaves an undoable tombstone
+            var all = AllObjects(doc);
+            bool hasNull = false, hasKept = false, hasHidden = false, hasDeleted = false;
+            foreach (var o in all)
+            {
+                if (o == null) { hasNull = true; continue; }
+                if (o.Id == keptId) hasKept = true;
+                if (o.Id == hiddenId) hasHidden = true;
+                if (o.Id == deletedId || o.IsDeleted) hasDeleted = true;
+            }
+            doc.Objects.Delete(keptId, true);
+            doc.Objects.Delete(doc.Objects.FindId(hiddenId), true, true);
+            if (hasNull)
+                throw new Exception("AllObjects returned a null entry");
+            if (hasDeleted)
+                throw new Exception("AllObjects returned a deleted object");
+            if (!hasKept)
+                throw new Exception("AllObjects left out a normal object");
+            if (!hasHidden)
+                throw new Exception("AllObjects left out a hidden object");
+            results["all_objects_skip_deleted"] = new JObject { ["status"] = "pass", ["count"] = all.Count };
+            VisualUpdate("AllObjects returns hidden objects and no deleted ones");
+        }
+        catch (Exception e)
+        {
+            results["all_objects_skip_deleted"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
         }
 
         // Test: describe_capabilities reports the live dispatch table with
