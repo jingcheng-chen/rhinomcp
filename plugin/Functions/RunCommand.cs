@@ -58,13 +58,19 @@ public partial class RhinoMCPFunctions
                 bool active = RhinoDoc.ActiveDoc?.RuntimeSerialNumber == doc.RuntimeSerialNumber;
                 string prompt = active && RhinoGet.InGet(doc) ? RhinoApp.CommandPrompt ?? "" : null;
                 if (!stall.Observe(prompt, clock.ElapsedMilliseconds)) return;
-                stalledPrompt ??= prompt;
-                // The cancel event is only seen once the Get wakes, and the
-                // keystroke wakes it. The keystroke alone does not do: at a
-                // prompt with a default value its Enter accepts the default,
-                // and a circle left at "Radius <1.000>" was drawn with radius 1.
+                // The cancel event is only seen once the Get wakes, and a
+                // redraw wakes it. Redraw has to be on for that, and the rest
+                // of the string, with any _SetRedrawOn in it, will not run.
                 RhinoApp.PostCancelEvent(doc.RuntimeSerialNumber);
-                RhinoApp.SendKeystrokes("!", true);
+                doc.Views.RedrawEnabled = true;
+                doc.Views.Redraw();
+                // Still at the same prompt after a cancel: wake it with a
+                // keystroke. Not the first choice, because Rhino for Mac can
+                // leave the "!" in the command line and ignore the Enter. Never
+                // without the cancel event: at a prompt with a default value
+                // the Enter accepts it, and "Radius <1.000>" drew a circle.
+                if (stalledPrompt == prompt) RhinoApp.SendKeystrokes("!", true);
+                stalledPrompt ??= prompt;
             }));
         }, null, PromptPollMilliseconds, PromptPollMilliseconds);
 
