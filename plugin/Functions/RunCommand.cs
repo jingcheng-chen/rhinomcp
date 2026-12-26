@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Newtonsoft.Json.Linq;
 using Rhino;
@@ -15,6 +16,13 @@ public partial class RhinoMCPFunctions
     // waiting this long is cancelled, and the result names the prompt.
     private const int PromptStallMilliseconds = 1000;
     private const int PromptPollMilliseconds = 200;
+
+    // Pause in a command string hands the next prompt to the user. A wait is
+    // then what the caller asked for, so such a string is not watched.
+    private static readonly Regex PauseToken = new(
+        @"(?<!\S)_?Pause(?!\S)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    internal static bool WaitsForUser(string command) => PauseToken.IsMatch(command);
 
     [McpCommand("run_command")]
     public JObject RunCommand(JObject parameters)
@@ -36,7 +44,7 @@ public partial class RhinoMCPFunctions
         // The timer thread only posts. Rhino is asked on its UI thread, which
         // runs posted work while a command waits for input and not while one
         // computes, so a busy command is never taken for a waiting one.
-        var poll = new Timer(_ =>
+        var poll = WaitsForUser(command) ? null : new Timer(_ =>
         {
             if (Interlocked.Exchange(ref posted, 1) == 1) return;
             RhinoApp.InvokeOnUiThread(new Action(() =>
@@ -82,7 +90,7 @@ public partial class RhinoMCPFunctions
         finally
         {
             finished = true;
-            poll.Dispose();
+            poll?.Dispose();
             RhinoApp.CommandWindowCaptureEnabled = previousCapture;
         }
 

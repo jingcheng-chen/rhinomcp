@@ -2429,6 +2429,15 @@ public partial class RhinoMCPFunctions
             if (twoPrompts.CancelSent != true || new PromptStall(1000, 600).CancelSent)
                 throw new Exception("CancelSent does not follow the cancels");
 
+            // Pause hands a prompt to the user, so that wait is wanted. Only the
+            // word on its own counts, not a name or a text that contains it.
+            foreach (var waits in new[] { "_-Circle _Pause 5", "_-Circle 0,0,0 pause", "_Pause" })
+                if (!WaitsForUser(waits))
+                    throw new Exception("Pause was not seen in: " + waits);
+            foreach (var complete in new[] { "_-Circle 0,0,0 5", "_-Layer _New Pause_Area _Enter", "_-PauseX" })
+                if (WaitsForUser(complete))
+                    throw new Exception("Pause was seen in: " + complete);
+
             results["run_command_prompt_stall"] = new JObject { ["status"] = "pass" };
             VisualUpdate("run_command cancels a command left at a prompt");
         }
