@@ -2525,6 +2525,27 @@ public partial class RhinoMCPFunctions
             results["run_command_prompt_stall"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
         }
 
+        // Test: run_command refuses while another command runs. These tests run
+        // inside mcptest, so that is the command it has to name. Without the
+        // refusal the string would be queued as input for mcptest.
+        try
+        {
+            McpException refusal = null;
+            try { RunCommand(new JObject { ["command"] = "_SelNone" }); }
+            catch (McpException e) { refusal = e; }
+            if (refusal == null)
+                throw new Exception("the command string was not refused");
+            if (refusal.Code != McpException.RhinoError || !refusal.Message.Contains("mcptest"))
+                throw new Exception("unexpected refusal: " + refusal.Code + ": " + refusal.Message);
+
+            results["run_command_while_busy"] = new JObject { ["status"] = "pass" };
+            VisualUpdate("run_command refuses while another command runs");
+        }
+        catch (Exception e)
+        {
+            results["run_command_while_busy"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+        }
+
         // Cleanup
         if (!visualMode)
         {
