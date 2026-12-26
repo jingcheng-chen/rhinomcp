@@ -1421,6 +1421,46 @@ public partial class RhinoMCPFunctions
             results["live_object_count"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
         }
 
+        // Test: AllObjects, which delete_object(all) and modify_objects(all)
+        // enumerate, returns hidden objects and leaves out an object that was
+        // deleted and is still undoable. LINQ on doc.Objects did neither:
+        // Select() met a null entry for each hidden or deleted object, so
+        // delete_object(all) failed, and ToList() returned the deleted objects,
+        // so modify_objects(all) reported objects it could not find.
+        try
+        {
+            var keptId = doc.Objects.AddPoint(new Point3d(903, 903, 903));
+            var hiddenId = doc.Objects.AddPoint(new Point3d(904, 904, 904),
+                new Rhino.DocObjects.ObjectAttributes { Mode = Rhino.DocObjects.ObjectMode.Hidden });
+            var deletedId = doc.Objects.AddPoint(new Point3d(905, 905, 905));
+            doc.Objects.Delete(deletedId, true);   // leaves an undoable tombstone
+            var all = AllObjects(doc);
+            bool hasNull = false, hasKept = false, hasHidden = false, hasDeleted = false;
+            foreach (var o in all)
+            {
+                if (o == null) { hasNull = true; continue; }
+                if (o.Id == keptId) hasKept = true;
+                if (o.Id == hiddenId) hasHidden = true;
+                if (o.Id == deletedId || o.IsDeleted) hasDeleted = true;
+            }
+            doc.Objects.Delete(keptId, true);
+            doc.Objects.Delete(doc.Objects.FindId(hiddenId), true, true);
+            if (hasNull)
+                throw new Exception("AllObjects returned a null entry");
+            if (hasDeleted)
+                throw new Exception("AllObjects returned a deleted object");
+            if (!hasKept)
+                throw new Exception("AllObjects left out a normal object");
+            if (!hasHidden)
+                throw new Exception("AllObjects left out a hidden object");
+            results["all_objects_skip_deleted"] = new JObject { ["status"] = "pass", ["count"] = all.Count };
+            VisualUpdate("AllObjects returns hidden objects and no deleted ones");
+        }
+        catch (Exception e)
+        {
+            results["all_objects_skip_deleted"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+        }
+
         // Test: describe_capabilities reports the live dispatch table with
         // read-only and dry_run flags, the perception envelope flags, and the
         // version. The command list is reflection-driven, so it must include the

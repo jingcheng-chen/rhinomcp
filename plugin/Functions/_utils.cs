@@ -129,6 +129,22 @@ public partial class RhinoMCPFunctions
         return count;
     }
 
+    /// <summary>
+    /// Every object in the document that has not been deleted: normal, locked
+    /// and hidden. Use this instead of LINQ on doc.Objects. LINQ reads the table
+    /// as a list, by Count and index, and Count also covers objects that were
+    /// deleted but are still undoable. ToList() returns those deleted objects,
+    /// and the indexer Select() reads returns null for them and for hidden
+    /// objects.
+    /// </summary>
+    private List<RhinoObject> AllObjects(RhinoDoc doc)
+    {
+        var objects = new List<RhinoObject>();
+        var settings = new ObjectEnumeratorSettings { HiddenObjects = true };
+        foreach (var obj in doc.Objects.GetObjectList(settings)) objects.Add(obj);
+        return objects;
+    }
+
     private Transform applyRotation(JObject parameters, GeometryBase geometry)
     {
         double[] rotation = parameters["rotation"].ToObject<double[]>();

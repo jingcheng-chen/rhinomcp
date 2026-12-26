@@ -4,6 +4,41 @@ Server and plugin share one version. Update them together: the server sends
 commands the matching plugin understands, and an older plugin silently ignores
 parameters it does not know.
 
+## 0.5.4 — unreleased (prepared 2026-12-24)
+
+A patch for the two `all` selectors: `delete_object` failed, and
+`modify_objects` reported failures, once the document held a hidden object or
+an object that had been deleted.
+
+### Plugin (`rhinomcp` on Yak)
+
+- `delete_object` with `all: true` works in a document that holds a hidden
+  object, or an object that was deleted and can still be undone. Since 0.5.2
+  it failed there with "Object reference not set to an instance of an object"
+  and deleted nothing. That covers any document where an object was deleted or
+  a creation was undone. Hidden objects stay in place like locked ones and are
+  counted in `skipped_count`.
+- `modify_objects` with `all: true` no longer counts a failure, "Object not
+  found", for each deleted object that can still be undone. It modifies the
+  same objects as before, hidden and locked ones included.
+- Both commands read the object table through LINQ, which treats it as a
+  list: its count includes deleted objects that are still undoable, and its
+  indexer returns null for those and for hidden objects. Both now enumerate
+  the objects the way `get_objects` does with `include_hidden`.
+- `mcptest` covers that enumeration with a normal, a hidden and a deleted
+  object.
+
+### Server (`rhinomcp` on PyPI)
+
+- The `delete_object` description and the message of a delete-all result say
+  that hidden objects, like locked ones, stay in place and are counted in
+  `skipped_count`. The message used to call every skipped object locked.
+- `create_objects` answers with one line per created object: its position in
+  the list, its name and its id, so the next call can use the ids without
+  listing the document. A partial success lists the created objects after the
+  errors. Above 50 created objects the ids are left out and the answer points
+  at `get_objects`.
+
 ## 0.5.3 — unreleased (prepared 2026-12-22)
 
 Saving the model as a file without a script. An agent can now deliver a `.3dm`
