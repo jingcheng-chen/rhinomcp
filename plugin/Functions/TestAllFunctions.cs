@@ -1364,6 +1364,18 @@ public partial class RhinoMCPFunctions
                 if (value == 0 && double.IsNegative(value))
                     throw new Exception("bounding box coordinate " + i + " is -0");
             }
+
+            // A point has no thickness to absorb the rounding, so get_objects
+            // has to find it by the rounded box it reported.
+            var thirdId = doc.Objects.AddPoint(new Point3d(2720.0 / 3, 2725.0 / 3, 2730.0 / 3));
+            JArray reported = rhinomcp.Serializers.Serializer.SerializeBBox(
+                doc.Objects.FindId(thirdId).Geometry.GetBoundingBox(true));
+            var foundByBox = (JArray)GetObjects(new JObject { ["bbox_filter"] = reported })["objects"];
+            bool foundItself = System.Linq.Enumerable.Any(foundByBox, o => (string)o["id"] == thirdId.ToString());
+            doc.Objects.Delete(thirdId, true);
+            if (!foundItself)
+                throw new Exception("get_objects does not find a point by its own bounding box");
+
             results["bounding_box_rounding"] = new JObject { ["status"] = "pass" };
             VisualUpdate("bounding boxes are rounded to six decimals");
         }

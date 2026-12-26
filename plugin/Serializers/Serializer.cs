@@ -57,6 +57,8 @@ namespace rhinomcp.Serializers
         // Six decimals: finer than any modeling tolerance, and it drops the
         // binary noise of a transformed box (16.666666666666668), which
         // lengthens every listing of objects without telling the reader more.
+        public const double BBoxPrecision = 1e-6;
+
         public static JArray SerializeBBox(BoundingBox bbox)
         {
             return new JArray
