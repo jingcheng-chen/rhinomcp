@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "run_command.json",
   "title": "RunCommand Command",
-  "description": "Execute an arbitrary Rhino command string and return captured command-window output. Escape hatch for commands not yet wrapped by typed MCP tools.",
+  "description": "Execute an arbitrary Rhino command string and return captured command-window output. Escape hatch for commands not yet wrapped by typed MCP tools. A command left waiting at a prompt for about a second is cancelled: the result has success false and cancelled_at_prompt, the prompt with its options. A command string that contains _Pause waits for the user instead.",
   "type": "object",
   "properties": {
     "command": {

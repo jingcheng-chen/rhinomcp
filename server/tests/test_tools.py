@@ -1759,6 +1759,48 @@ class TestRunCommandTool:
         assert "Box command completed" in result
 
     @patch('rhinomcp.tools.run_command.get_rhino_connection')
+    def test_a_command_cancelled_at_a_prompt_names_the_prompt(self, mock_get_conn):
+        """A command string that runs out of input used to end as a timeout
+        with Rhino still inside the command; the plugin now cancels it."""
+        from rhinomcp.tools.run_command import run_command
+
+        mock_conn = MagicMock()
+        mock_conn.send_command.return_value = {
+            "success": False,
+            "command": "_-Circle 0,0,0",
+            "output": "Center of circle: 0,0,0",
+            "cancelled_at_prompt": "Radius <1.000> ( Diameter Orientation )",
+        }
+        mock_get_conn.return_value = mock_conn
+
+        result = run_command(ctx=None, command="_-Circle 0,0,0")
+
+        assert result == (
+            "Command failed: it was left waiting for input at the prompt "
+            '"Radius <1.000> ( Diameter Orientation )" and was cancelled. Put '
+            "every input in the command string: a value, an option name, or "
+            "_Enter to accept the default. Commands earlier in the string have "
+            "already run.\nCommand window:\nCenter of circle: 0,0,0"
+        )
+
+    @patch('rhinomcp.tools.run_command.get_rhino_connection')
+    def test_a_cancelled_command_without_output_or_prompt_text(self, mock_get_conn):
+        from rhinomcp.tools.run_command import run_command
+
+        mock_conn = MagicMock()
+        mock_conn.send_command.return_value = {
+            "success": False, "command": "_-Move", "output": "", "cancelled_at_prompt": "",
+        }
+        mock_get_conn.return_value = mock_conn
+
+        result = run_command(ctx=None, command="_-Move")
+
+        assert result.startswith(
+            "Command failed: it was left waiting for input at a prompt and was cancelled."
+        )
+        assert "Command window" not in result
+
+    @patch('rhinomcp.tools.run_command.get_rhino_connection')
     def test_run_command_passes_echo_flag(self, mock_get_conn):
         from rhinomcp.tools.run_command import run_command
 

@@ -40,6 +40,16 @@ def run_command(ctx: Context, command: str, echo: bool = False) -> str:
     - echo: If True, the command is echoed in the Rhino command window as it runs.
             Default False to keep the output focused on diagnostics.
 
+    Give every input the command asks for in the command string. Nobody types
+    at the Rhino command line for you: a command still waiting at a prompt after
+    about a second is cancelled, and the answer names that prompt so the next
+    call can add the missing input (a value, an option name, or _Enter to accept
+    the default). Commands earlier in the same string have already run.
+
+    To let the user click or type an input in Rhino, put _Pause in its place,
+    e.g. "_-Circle _Pause 5". A command string with _Pause is not cancelled: the
+    call answers when the user is done, or reports a timeout if that takes long.
+
     Returns the captured command-window output as a string. Failed commands are
     prefixed with "Command failed:" so the agent can distinguish failure from
     silent success without parsing JSON.
@@ -62,6 +72,17 @@ def run_command(ctx: Context, command: str, echo: bool = False) -> str:
 
         if success:
             return output if output else "Done."
+        prompt = result.get("cancelled_at_prompt")
+        if prompt is not None:
+            # The command ran out of input and the plugin cancelled it.
+            waited = f' at the prompt "{prompt}"' if prompt else " at a prompt"
+            failure = (
+                f"Command failed: it was left waiting for input{waited} and was "
+                "cancelled. Put every input in the command string: a value, an "
+                "option name, or _Enter to accept the default. Commands earlier "
+                "in the string have already run."
+            )
+            return f"{failure}\nCommand window:\n{output}" if output else failure
         # Failure: surface the flag explicitly. Output may still be useful diagnostic.
         if output:
             return f"Command failed: {output}"
