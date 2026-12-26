@@ -6,9 +6,10 @@ parameters it does not know.
 
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 
-A patch for the two `all` selectors: `delete_object` failed, and
-`modify_objects` reported failures, once the document held a hidden object or
-an object that had been deleted.
+Fixes for calls that failed or hung. The two `all` selectors work again in a
+document that holds hidden or deleted objects, and `run_command` no longer
+leaves Rhino waiting at a prompt nobody answers. `create_objects` now returns
+the ids of what it made, and bounding boxes are shorter.
 
 ### Plugin (`rhinomcp` on Yak)
 
@@ -33,6 +34,14 @@ an object that had been deleted.
   is written as 0. A listing of 50 transformed boxes is 18% shorter.
   `bbox_filter` in `get_objects` allows for the rounding, so a point or a flat
   curve is still found by the box it reported.
+- `run_command` cancels a command that has waited at a prompt for one second
+  and answers `success: false` with `cancelled_at_prompt`, the prompt and its
+  options. Before, the caller got a timeout and Rhino stayed inside the
+  command. A command that computes is left alone, however long it takes. The
+  rest of the command string does not run, and redraw is switched back on in
+  case the string had turned it off.
+- A command string that contains `_Pause` is not cancelled: `_Pause` hands
+  the prompt to the user, who can click or type the input in Rhino.
 
 ### Server (`rhinomcp` on PyPI)
 
@@ -44,6 +53,8 @@ an object that had been deleted.
   listing the document. A partial success lists the created objects after the
   errors. Above 50 created objects the ids are left out and the answer points
   at `get_objects`.
+- `run_command` names the prompt a cancelled command stopped at and says to
+  put every input in the command string. Its description explains `_Pause`.
 
 ## 0.5.3 — unreleased (prepared 2026-12-22)
 
