@@ -255,7 +255,7 @@ class TestDeleteAllTool:
     """delete_object(all=True) reports what Rhino left in place (issue #89)."""
 
     @patch('rhinomcp.tools.delete_object.get_rhino_connection')
-    def test_skipped_locked_objects_are_reported(self, mock_get_conn):
+    def test_skipped_locked_or_hidden_objects_are_reported(self, mock_get_conn):
         from rhinomcp.tools.delete_object import delete_object
 
         mock_conn = MagicMock()
@@ -268,7 +268,7 @@ class TestDeleteAllTool:
 
         assert result["count"] == 8
         assert result["skipped_count"] == 2
-        assert "2 locked object(s)" in result["message"]
+        assert "2 locked or hidden object(s)" in result["message"]
 
     @patch('rhinomcp.tools.delete_object.get_rhino_connection')
     def test_a_clean_delete_has_no_skipped_count(self, mock_get_conn):

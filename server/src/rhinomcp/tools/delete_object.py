@@ -26,7 +26,8 @@ def delete_object(
     - name: The name of the object to delete
     - all: If True, delete every object in the document. Only when the user
       asked to clear the whole model. It is one undo step, so one Undo brings
-      everything back; locked objects stay and are reported as skipped_count.
+      everything back; locked and hidden objects stay and are reported as
+      skipped_count.
 
     Exactly one of id, name, or all=True must be provided. Errors propagate
     as MCP tool errors.
@@ -61,8 +62,8 @@ def delete_object(
         if skipped:
             response["skipped_count"] = skipped
             message = (
-                f"Deleted {count} object(s); {skipped} locked object(s) or "
-                "object(s) on locked layers were left in place."
+                f"Deleted {count} object(s); {skipped} locked or hidden "
+                "object(s), or object(s) on locked layers, were left in place."
             )
         response["message"] = message
         return response
