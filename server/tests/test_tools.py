@@ -215,6 +215,80 @@ class TestCreateObjectsTool:
         assert "2" in result
 
     @patch('rhinomcp.tools.create_objects.get_rhino_connection')
+    def test_the_answer_lists_each_created_id_in_input_order(self, mock_get_conn):
+        """An agent needs the ids for its next call; without them it has to
+        list the document again to find what it just made."""
+        from rhinomcp.tools.create_objects import create_objects
+
+        mock_conn = MagicMock()
+        mock_conn.send_command.return_value = {
+            "objects": {
+                "object_0": {"id": "id-a", "name": "Post"},
+                "object_1": {"id": "id-b", "name": "Post"},
+                "object_2": {"id": "id-c", "name": "(unnamed)"},
+            },
+            "success_count": 3, "failure_count": 0, "total": 3, "errors": [],
+        }
+        mock_get_conn.return_value = mock_conn
+        post = {"type": "BOX", "name": "Post", "params": {"width": 1, "length": 1, "height": 1}}
+        unnamed = {"type": "POINT", "params": {"x": 0, "y": 0, "z": 0}}
+
+        result = create_objects(ctx=None, objects=[post, post, unnamed])
+
+        assert result == (
+            "Successfully created 3 object(s)\n"
+            "item 0 'Post': id-a\n"
+            "item 1 'Post': id-b\n"
+            "item 2: id-c"
+        )
+
+    @patch('rhinomcp.tools.create_objects.get_rhino_connection')
+    def test_a_partial_success_lists_the_ids_that_were_created(self, mock_get_conn):
+        from rhinomcp.tools.create_objects import create_objects
+
+        mock_conn = MagicMock()
+        mock_conn.send_command.return_value = {
+            "objects": {
+                "object_0": {"id": "id-a", "name": "Post"},
+                "object_1": {"status": "error", "error": "Invalid object type"},
+            },
+            "success_count": 1, "failure_count": 1, "total": 2,
+            "errors": [{"name": "object_1", "error": "Invalid object type"}],
+        }
+        mock_get_conn.return_value = mock_conn
+
+        result = create_objects(ctx=None, objects=[
+            {"type": "BOX", "name": "Post", "params": {}},
+            {"type": "NOPE", "name": "Beam", "params": {}},
+        ])
+
+        assert result == (
+            "Partial success: Created 1/2 objects. 1 failed: "
+            "item 1 'Beam': Invalid object type\n"
+            "item 0 'Post': id-a"
+        )
+
+    @patch('rhinomcp.tools.create_objects.get_rhino_connection')
+    def test_a_large_batch_gets_the_count_without_the_ids(self, mock_get_conn):
+        from rhinomcp.tools.create_objects import CREATED_ID_CAP, create_objects
+
+        count = CREATED_ID_CAP + 1
+        mock_conn = MagicMock()
+        mock_conn.send_command.return_value = {
+            "objects": {f"object_{i}": {"id": f"id-{i}"} for i in range(count)},
+            "success_count": count, "failure_count": 0, "total": count, "errors": [],
+        }
+        mock_get_conn.return_value = mock_conn
+        point = {"type": "POINT", "params": {"x": 0, "y": 0, "z": 0}}
+
+        result = create_objects(ctx=None, objects=[point] * count)
+
+        assert result == (
+            f"Successfully created {count} object(s)\n"
+            "Ids are not listed for more than 50 objects; list them with get_objects."
+        )
+
+    @patch('rhinomcp.tools.create_objects.get_rhino_connection')
     def test_items_sharing_a_name_are_all_sent(self, mock_get_conn):
         """Issue #84: three posts named alike must not collapse to one."""
         from rhinomcp.tools.create_objects import create_objects
