@@ -27,6 +27,12 @@ an object that had been deleted.
   the objects the way `get_objects` does with `include_hidden`.
 - `mcptest` covers that enumeration with a normal, a hidden and a deleted
   object.
+- Bounding boxes in answers (`get_objects`, `get_object_info`,
+  `create_object`, `modify_object`, `analyze_objects`, `get_document_summary`,
+  boolean previews) are rounded to six decimals, and a value that rounds to -0
+  is written as 0. A listing of 50 transformed boxes is 18% shorter.
+  `bbox_filter` in `get_objects` allows for the rounding, so a point or a flat
+  curve is still found by the box it reported.
 
 ### Server (`rhinomcp` on PyPI)
 
