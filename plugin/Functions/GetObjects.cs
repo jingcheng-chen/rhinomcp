@@ -62,6 +62,12 @@ public partial class RhinoMCPFunctions
             }
         }
 
+        // Boxes are reported rounded (Serializer.SerializeBBox), and a caller may
+        // hand one back as the filter. A point or a flat curve has no thickness
+        // to absorb the rounding, so without this margin its own box misses it.
+        BoundingBox searchBbox = filterBbox ?? BoundingBox.Empty;
+        searchBbox.Inflate(Serializer.BBoxPrecision);
+
         // Build filtered object list
         var allObjects = new List<RhinoObject>();
 
@@ -110,8 +116,8 @@ public partial class RhinoMCPFunctions
             {
                 BoundingBox objBbox = obj.Geometry.GetBoundingBox(true);
                 // Object passes if its bbox intersects with the filter bbox
-                if (!filterBbox.Value.Contains(objBbox.Center) &&
-                    !BoundingBoxIntersects(filterBbox.Value, objBbox))
+                if (!searchBbox.Contains(objBbox.Center) &&
+                    !BoundingBoxIntersects(searchBbox, objBbox))
                 {
                     continue;
                 }
