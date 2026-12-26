@@ -50,6 +50,10 @@ def run_command(ctx: Context, command: str, echo: bool = False) -> str:
     e.g. "_-Circle _Pause 5". A command string with _Pause is not cancelled: the
     call answers when the user is done, or reports a timeout if that takes long.
 
+    If a command is already running in Rhino, for example one the user started,
+    nothing is sent and the call fails with an error that names that command.
+    Ask the user to finish it or press Esc, then try again.
+
     Returns the captured command-window output as a string. Failed commands are
     prefixed with "Command failed:" so the agent can distinguish failure from
     silent success without parsing JSON.

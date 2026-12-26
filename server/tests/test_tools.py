@@ -1834,6 +1834,24 @@ class TestRunCommandTool:
             run_command(ctx=None, command="_Box")
 
     @patch('rhinomcp.tools.run_command.get_rhino_connection')
+    def test_a_refusal_while_another_command_runs_is_an_error(self, mock_get_conn):
+        """The string was not run at all, so this must not read like a command
+        that ran and failed: the plugin's error reaches the client as one."""
+        from rhinomcp.server import RhinoError
+        from rhinomcp.tools.run_command import run_command
+
+        mock_conn = MagicMock()
+        mock_conn.send_command.side_effect = RhinoError(
+            "Rhino is in the middle of the Line command, so the command string was not run",
+            "rhino_error",
+            "Ask the user to finish that command or press Esc in Rhino.",
+        )
+        mock_get_conn.return_value = mock_conn
+
+        with pytest.raises(RhinoError, match="in the middle of the Line command"):
+            run_command(ctx=None, command="_-Point 7,7,7")
+
+    @patch('rhinomcp.tools.run_command.get_rhino_connection')
     def test_run_command_failure_is_flagged(self, mock_get_conn):
         from rhinomcp.tools.run_command import run_command
 

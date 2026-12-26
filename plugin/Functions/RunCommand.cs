@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Newtonsoft.Json.Linq;
 using Rhino;
+using Rhino.Commands;
 using Rhino.Input;
 
 namespace RhinoMCPPlugin.Functions;
@@ -24,6 +25,24 @@ public partial class RhinoMCPFunctions
 
     internal static bool WaitsForUser(string command) => PauseToken.IsMatch(command);
 
+    // While a command runs, RunScript starts nothing. It queues the string as
+    // typed input, answers true, and the running command reads it: two _-Point
+    // strings gave the two ends of the line a user was drawing. A transparent
+    // command ('_Zoom) does run, but after the answer, so its result is unknown
+    // as well.
+    private static void RefuseWhileCommandRuns()
+    {
+        if (!Command.InCommand()) return;
+        var running = Command.GetCommandStack();
+        string name = running == null || running.Length == 0
+            ? null
+            : Command.LookupCommandName(running[running.Length - 1], true);
+        throw new McpException(
+            McpException.RhinoError,
+            $"Rhino is in the middle of {(string.IsNullOrEmpty(name) ? "a command" : $"the {name} command")}, so the command string was not run",
+            "Ask the user to finish that command or press Esc in Rhino, then call run_command again; tools that do not use the command line, such as create_object, still work.");
+    }
+
     [McpCommand("run_command")]
     public JObject RunCommand(JObject parameters)
     {
@@ -32,6 +51,7 @@ public partial class RhinoMCPFunctions
         {
             throw new Exception("command is required");
         }
+        RefuseWhileCommandRuns();
 
         bool echo = parameters["echo"]?.ToObject<bool>() ?? false;
 

@@ -8,8 +8,9 @@ parameters it does not know.
 
 Fixes for calls that failed or hung. The two `all` selectors work again in a
 document that holds hidden or deleted objects, and `run_command` no longer
-leaves Rhino waiting at a prompt nobody answers. `create_objects` now returns
-the ids of what it made, and bounding boxes are shorter.
+leaves Rhino waiting at a prompt nobody answers or types into a command the
+user is running. `create_objects` now returns the ids of what it made, and
+bounding boxes are shorter.
 
 ### Plugin (`rhinomcp` on Yak)
 
@@ -42,6 +43,12 @@ the ids of what it made, and bounding boxes are shorter.
   case the string had turned it off.
 - A command string that contains `_Pause` is not cancelled: `_Pause` hands
   the prompt to the user, who can click or type the input in Rhino.
+- `run_command` is refused while another command runs in Rhino, and the error
+  names that command. Before, it answered `success: true` at once and Rhino
+  passed the string to the running command as typed input: with the user in
+  the middle of Line, two `_-Point` calls made no points and set the two ends
+  of the user's line. Transparent commands such as `'_Zoom` are refused too,
+  because Rhino runs them only after the answer.
 
 ### Server (`rhinomcp` on PyPI)
 
@@ -54,7 +61,8 @@ the ids of what it made, and bounding boxes are shorter.
   errors. Above 50 created objects the ids are left out and the answer points
   at `get_objects`.
 - `run_command` names the prompt a cancelled command stopped at and says to
-  put every input in the command string. Its description explains `_Pause`.
+  put every input in the command string. Its description explains `_Pause` and
+  the refusal while another command runs.
 
 ## 0.5.3 — unreleased (prepared 2026-12-22)
 
