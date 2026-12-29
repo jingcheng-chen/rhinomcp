@@ -333,6 +333,36 @@
       },
       "required": [
         "mode"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "enum": [
+                  "only",
+                  "show",
+                  "hide",
+                  "only_targets",
+                  "exclude"
+                ]
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "required": [
+              "targets"
+            ],
+            "properties": {
+              "targets": {
+                "minItems": 1
+              }
+            }
+          }
+        }
       ]
     },
     "group": {
