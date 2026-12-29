@@ -92,6 +92,7 @@ public partial class RhinoMCPFunctions
         {
             ["meta_data"] = metaData,
             ["object_count"] = objectCount,
+            ["hidden_object_count"] = CountHiddenObjects(doc),
             ["objects_by_type"] = typeCountsJson,
             ["objects_by_layer"] = layerCountsJson,
             ["objects_by_layer_path"] = layerPathCountsJson,

@@ -17,7 +17,7 @@ public partial class RhinoMCPFunctions
 {
     /// <summary>
     /// Captures a viewport screenshot as base64 PNG or JPEG data plus metadata saying what it shows.
-    /// Display mode, camera, lens and framing are temporary and restored in the finally block.
+    /// Display mode, camera, lens, framing and isolation are temporary and restored in the finally block.
     /// </summary>
     /// <remarks>
     /// System.Drawing.Common encoding APIs are flagged Windows-only by the
@@ -57,17 +57,7 @@ public partial class RhinoMCPFunctions
         // before any view is touched, so a refusal leaves the views alone.
         var request = ParseCaptureRequest(doc, parameters);
 
-        // Refreshing display caches can also adjust clipping/camera state in views
-        // other than the capture target. Snapshot every view before any refresh or
-        // temporary projection change, and restore without triggering another redraw.
-        var savedViews = doc.Views.Select(view => new
-        {
-            View = view,
-            Projection = new ViewportInfo(view.ActiveViewport),
-            Name = view.ActiveViewport.Name,
-            Target = view.ActiveViewport.CameraTarget,
-            DisplayMode = view.ActiveViewport.DisplayMode
-        }).ToArray();
+        var savedViews = SaveViewStates(doc);
 
         try
         {
@@ -90,6 +80,10 @@ public partial class RhinoMCPFunctions
 
             ApplyCaptureCamera(viewport, request);
 
+            // The objects this picture can show: all visible ones, or the isolated ones.
+            var drawnObjects = VisibleObjects(doc, viewport)
+                .Where(obj => request.IsolatedIds?.Contains(obj.Id) ?? true).ToArray();
+
             // Count active objects, not doc.Objects.Count, which also counts
             // undoable-deleted entries.
             int activeCount = CountActiveObjects(doc);
@@ -100,7 +94,7 @@ public partial class RhinoMCPFunctions
                 // over zoom_to_fit.
                 var framed = PadForFraming(request.Frame.Value);
                 FitCaptureProjection(viewport, width, height,
-                    fitted => fitted.DollyExtents(framed, 1.1));
+                    fitted => DollyToBox(fitted, framed, 1.1));
             }
             else if (zoomToFit && activeCount > 0)
             {
@@ -109,7 +103,7 @@ public partial class RhinoMCPFunctions
                 // model. Fit a temporary projection to the output dimensions first.
                 // A degenerate union (one point, or everything in one plane) is
                 // fitted as a padded box, since DollyExtents fails on it.
-                var visibleGeometry = VisibleObjects(doc, viewport).Select(obj => obj.Geometry).ToArray();
+                var visibleGeometry = drawnObjects.Select(obj => obj.Geometry).ToArray();
                 var visibleBox = BoundingBox.Empty;
                 foreach (var geometry in visibleGeometry)
                     visibleBox.Union(geometry.GetBoundingBox(true));
@@ -118,20 +112,31 @@ public partial class RhinoMCPFunctions
                     var framed = PadForFraming(visibleBox);
                     bool degenerate = framed.Diagonal != visibleBox.Diagonal;
                     FitCaptureProjection(viewport, width, height, fitted => degenerate
-                        ? fitted.DollyExtents(framed, 1.1)
+                        ? DollyToBox(fitted, framed, 1.1)
                         : fitted.DollyExtents(visibleGeometry, 1.1));
                 }
             }
 
-            string base64Data = CaptureViewToPngBase64(
-                targetView,
-                width,
-                height,
-                showGrid,
-                showAxes,
-                showCplaneAxes,
-                "capture_viewport",
-                request.Jpeg ? ImageFormat.Jpeg : ImageFormat.Png);
+            // On only while the picture is drawn, so the user's screen never shows it.
+            var isolation = request.IsolatedIds == null ? null : new IsolationConduit(request.IsolatedIds);
+            string base64Data;
+            try
+            {
+                if (isolation != null) isolation.Enabled = true;
+                base64Data = CaptureViewToPngBase64(
+                    targetView,
+                    width,
+                    height,
+                    showGrid,
+                    showAxes,
+                    showCplaneAxes,
+                    "capture_viewport",
+                    request.Jpeg ? ImageFormat.Jpeg : ImageFormat.Png);
+            }
+            finally
+            {
+                if (isolation != null) isolation.Enabled = false;
+            }
 
             RhinoApp.WriteLine($"Captured viewport '{viewportName}' ({width}x{height})");
 
@@ -139,8 +144,10 @@ public partial class RhinoMCPFunctions
             var sceneBbox = BoundingBox.Empty;
             foreach (var obj in doc.Objects)
                 sceneBbox.Union(obj.Geometry.GetBoundingBox(true));
-            int visibleCount = VisibleObjects(doc, viewport)
-                .Count(obj => viewport.IsVisible(obj.Geometry.GetBoundingBox(true)));
+            using var captured = new ViewportInfo(viewport);
+            captured.FrustumAspect = (double)width / height;
+            int visibleCount = drawnObjects
+                .Count(obj => InFrustum(captured, obj.Geometry.GetBoundingBox(true)));
 
             var result = new JObject
             {
@@ -168,21 +175,65 @@ public partial class RhinoMCPFunctions
         }
         finally
         {
-            // Projection carries camera location, direction, up, frustum, lens
-            // and parallel/perspective; display mode and name are restored apart.
-            foreach (var saved in savedViews)
+            RestoreViewStates(savedViews);
+        }
+    }
+
+    private sealed class SavedViewState
+    {
+        public RhinoView View;
+        public ViewportInfo Projection;
+        public string Name;
+        public Point3d Target;
+        public DisplayModeDescription DisplayMode;
+    }
+
+    // Refreshing display caches can also adjust clipping/camera state in views
+    // other than the capture target. Snapshot every view before any refresh or
+    // temporary projection change, and restore without triggering another redraw.
+    private static SavedViewState[] SaveViewStates(RhinoDoc doc) =>
+        doc.Views.Select(view => new SavedViewState
+        {
+            View = view,
+            Projection = new ViewportInfo(view.ActiveViewport),
+            Name = view.ActiveViewport.Name,
+            Target = view.ActiveViewport.CameraTarget,
+            DisplayMode = view.ActiveViewport.DisplayMode
+        }).ToArray();
+
+    // Projection carries camera location, direction, up, frustum, lens and
+    // parallel/perspective; display mode and name are restored apart.
+    private static void RestoreViewStates(SavedViewState[] savedViews)
+    {
+        foreach (var saved in savedViews)
+        {
+            using (saved.Projection)
             {
-                using (saved.Projection)
-                {
-                    var viewport = saved.View.ActiveViewport;
-                    viewport.SetViewProjection(saved.Projection, false);
-                    viewport.SetCameraTarget(saved.Target, false);
-                    if (viewport.Name != saved.Name)
-                        viewport.Name = saved.Name;
-                    if (saved.DisplayMode != null && viewport.DisplayMode?.Id != saved.DisplayMode.Id)
-                        viewport.DisplayMode = saved.DisplayMode;
-                }
+                var viewport = saved.View.ActiveViewport;
+                viewport.SetViewProjection(saved.Projection, false);
+                viewport.SetCameraTarget(saved.Target, false);
+                if (viewport.Name != saved.Name)
+                    viewport.Name = saved.Name;
+                if (saved.DisplayMode != null && viewport.DisplayMode?.Id != saved.DisplayMode.Id)
+                    viewport.DisplayMode = saved.DisplayMode;
             }
+        }
+    }
+
+    /// <summary>
+    /// While enabled, leaves every object but the given ones out of the drawing.
+    /// Hiding them instead would edit the document: undo, selection, modified flag.
+    /// </summary>
+    private sealed class IsolationConduit : DisplayConduit
+    {
+        private readonly HashSet<Guid> _ids;
+
+        public IsolationConduit(HashSet<Guid> ids) => _ids = ids;
+
+        protected override void ObjectCulling(CullObjectEventArgs e)
+        {
+            if (e.RhinoObject != null && !_ids.Contains(e.RhinoObject.Id))
+                e.CullObject = true;
         }
     }
 
@@ -193,6 +244,7 @@ public partial class RhinoMCPFunctions
         public Point3d? CameraTarget;
         public double? LensLength;
         public BoundingBox? Frame;
+        public HashSet<Guid> IsolatedIds;
         public bool Jpeg;
     }
 
@@ -246,6 +298,17 @@ public partial class RhinoMCPFunctions
             request.LensLength = lens;
         }
 
+        if (parameters["isolate_object_ids"] is JArray isolateIds)
+        {
+            request.IsolatedIds = new HashSet<Guid>();
+            foreach (var token in isolateIds)
+            {
+                var obj = doc.Objects.Find(McpException.ParseGuid(token.ToString()))
+                    ?? throw McpException.ObjectNotFound(token.ToString());
+                request.IsolatedIds.Add(obj.Id);
+            }
+        }
+
         if (frameIds != null)
         {
             var box = BoundingBox.Empty;
@@ -284,6 +347,13 @@ public partial class RhinoMCPFunctions
         }
     }
 
+    // DollyExtents takes its box in camera coordinates. Given a world box, it
+    // aims beside anything that is not near the origin.
+    private static bool DollyToBox(ViewportInfo view, BoundingBox worldBox, double border) =>
+        view.DollyExtents(
+            new BoundingBox(worldBox.GetCorners(), view.GetXform(CoordinateSystem.World, CoordinateSystem.Camera)),
+            border);
+
     private static void FitCaptureProjection(RhinoViewport viewport, int width, int height,
         Func<ViewportInfo, bool> fit)
     {
@@ -291,6 +361,32 @@ public partial class RhinoMCPFunctions
         fitted.FrustumAspect = (double)width / height;
         if (!fit(fitted) || !viewport.SetViewProjection(fitted, true))
             throw new InvalidOperationException("Could not fit geometry to capture dimensions.");
+    }
+
+    /// <summary>
+    /// Whether a box can be in the picture: false when it lies behind the camera
+    /// or entirely beyond one side of the frustum. RhinoViewport.IsVisible is not
+    /// used because it answers for the view last redrawn on screen, not for a
+    /// camera set for this capture (seen on Rhino 8.38 for macOS).
+    /// </summary>
+    private static bool InFrustum(ViewportInfo view, BoundingBox box)
+    {
+        if (!box.IsValid) return false;
+        // Per corner, the signed distance inside each side; a perspective side
+        // moves outward with depth.
+        var sides = box.GetCorners().Select(corner =>
+        {
+            var offset = corner - view.CameraLocation;
+            double x = offset * view.CameraX, y = offset * view.CameraY, depth = -(offset * view.CameraZ);
+            double scale = view.IsPerspectiveProjection ? depth / view.FrustumNear : 1;
+            return new[]
+            {
+                x - view.FrustumLeft * scale, view.FrustumRight * scale - x,
+                y - view.FrustumBottom * scale, view.FrustumTop * scale - y,
+                view.IsPerspectiveProjection ? depth : 1
+            };
+        }).ToArray();
+        return Enumerable.Range(0, 5).All(side => sides.Any(corner => corner[side] > 0));
     }
 
     private static IEnumerable<RhinoObject> VisibleObjects(RhinoDoc doc, RhinoViewport viewport) =>

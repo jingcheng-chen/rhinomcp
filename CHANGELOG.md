@@ -20,6 +20,26 @@ parameters it does not know.
   script, so the server refuses them there with update advice.
 - A failed C# script reports the `phase` it failed in (`compile` or
   `runtime`), the `line` and `column` in the script, and every inner exception.
+- `capture_viewport` takes `isolate_object_ids`: only those objects are drawn,
+  for a part that others cover. Nothing in the document changes: no undo
+  step, no selection change, no modified flag. `visible_object_count` then
+  counts the isolated objects in the picture.
+- `gh_capture_preview` takes `isolate`, which draws only the objects named by
+  `graph_id` or `targets`. The capture now leaves the viewport as it was, and
+  it shows the preview even when the user has switched it off in Grasshopper.
+- `capture_viewport` with `frame_object_ids` or `frame_bbox` now shows what it
+  was told to frame. Away from the origin it aimed beside the object, often
+  far enough to miss it. `gh_capture_preview` fits the preview to the
+  picture's proportions, where a preview wider than the picture was cut off.
+- `visible_object_count` in `capture_viewport` counts for the camera of the
+  picture. It used to answer for the view on screen, so a capture with
+  `zoom_to_fit` or its own camera could report 1 with every object in sight.
+- `modify_object` and `modify_objects` apply `visible`. It was in the schema
+  and did nothing. Hiding a locked object is refused, since Rhino cannot do
+  it, and the error says how to unlock it.
+- `get_context` and `get_document_summary` report `hidden_object_count`:
+  objects that are hidden or on a hidden layer, which `object_count` and the
+  bounding box leave out.
 
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 

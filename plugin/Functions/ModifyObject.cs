@@ -22,6 +22,7 @@ public partial class RhinoMCPFunctions
     /// - translation: Optional [x, y, z] translation vector
     /// - rotation: Optional [x, y, z] rotation in radians (applied around object center)
     /// - scale: Optional [x, y, z] scale factors (applied from bounding box min)
+    /// - visible: Optional boolean; false hides the object, true shows it. The layer stays as it is
     /// </param>
     /// <returns>JSON object with updated object info</returns>
     /// <exception cref="InvalidOperationException">Thrown when object is not found</exception>
@@ -30,6 +31,22 @@ public partial class RhinoMCPFunctions
     {
         var doc = RhinoDoc.ActiveDoc;
         var obj = getObjectByIdOrName(parameters);
+
+        // Visibility is a state in the object table, not an attribute edit. A
+        // hidden object is shown before the other edits and hidden after them,
+        // so they always work on a visible object. Locked objects are visible.
+        bool? visible = parameters["visible"]?.ToObject<bool?>();
+        if (visible == false && obj.IsLocked)
+            throw new McpException(
+                McpException.InvalidArgument,
+                $"Object '{obj.Id}' is locked, and Rhino cannot hide a locked object",
+                "Call update_object_attributes with locked=false and visible=false instead.");
+        if (visible == true && obj.IsHidden)
+        {
+            doc.Objects.Show(obj.Id, true);
+            obj = doc.Objects.FindId(obj.Id);
+        }
+
         var geometry = obj.Geometry;
         var xform = Transform.Identity;
 
@@ -89,6 +106,11 @@ public partial class RhinoMCPFunctions
         {
             // Update the object geometry if needed
             doc.Objects.Transform(obj, xform, true);
+        }
+
+        if (visible == false)
+        {
+            doc.Objects.Hide(obj.Id, true);
         }
 
         // Update views

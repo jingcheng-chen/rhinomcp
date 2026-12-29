@@ -52,6 +52,7 @@ public partial class RhinoMCPFunctions
             ["current_layer"] = doc.Layers.CurrentLayer.FullPath,
             ["layer_count"] = doc.Layers.ActiveCount,
             ["object_count"] = objectCount,
+            ["hidden_object_count"] = CountHiddenObjects(doc),
             ["objects_by_type"] = objectsByType,
             ["selection_count"] = selected.Count,
             ["selected_ids"] = selectedIds,

@@ -130,6 +130,12 @@ public partial class RhinoMCPFunctions
     }
 
     /// <summary>
+    /// Count the objects doc.Objects leaves out, and CountActiveObjects with it:
+    /// hidden ones, and ones on a layer that is switched off.
+    /// </summary>
+    private int CountHiddenObjects(RhinoDoc doc) => AllObjects(doc).Count - CountActiveObjects(doc);
+
+    /// <summary>
     /// Every object in the document that has not been deleted: normal, locked
     /// and hidden. Use this instead of LINQ on doc.Objects. LINQ reads the table
     /// as a list, by Count and index, and Count also covers objects that were
