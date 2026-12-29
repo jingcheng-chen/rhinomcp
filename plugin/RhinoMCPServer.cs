@@ -708,12 +708,12 @@ namespace RhinoMCPPlugin
             }
 
             var doc = RhinoDoc.ActiveDoc;
-            // A supported dry_run previews its result and touches nothing, so it
-            // opens no undo record; needsUndo also gates the perception blocks, so
-            // a preview reports no _delta or _health, which is correct.
+            // A preview touches nothing, so it opens no undo record; needsUndo
+            // also gates the perception blocks, so a preview reports no _delta or
+            // _health, which is correct.
             // ManagesUndo commands (undo, redo, undo groups) handle undo records
             // themselves, so they get no record of their own here either.
-            bool needsUndo = !entry.ReadOnly && !entry.ManagesUndo && !(dryRunRequested && entry.SupportsDryRun);
+            bool needsUndo = !entry.ReadOnly && !entry.ManagesUndo && !entry.IsPreview(parameters);
 
             // A change-delta or health report only makes sense for a mutating
             // command, and only when the client asked for it. Snapshot the
@@ -735,6 +735,8 @@ namespace RhinoMCPPlugin
                 this.handler.NoteMutatingCommandForUndoGroup(doc);
                 record = doc.BeginUndoRecord($"MCP: {cmdType}");
             }
+            uint previousRecord = this.handler.CurrentUndoRecord;
+            this.handler.CurrentUndoRecord = record;
 
             try
             {
@@ -781,12 +783,14 @@ namespace RhinoMCPPlugin
             {
                 // 0 means Rhino declined the record because another one (an undo
                 // group's, or a running Rhino command's) is collecting changes.
-                // That record is not ours to end.
-                if (record != 0)
+                // That record is not ours to end. The handler clears it when it
+                // ended the record itself, to roll its changes back.
+                if (this.handler.CurrentUndoRecord != 0)
                 {
-                    doc.EndUndoRecord(record);
+                    doc.EndUndoRecord(this.handler.CurrentUndoRecord);
                 }
+                this.handler.CurrentUndoRecord = previousRecord;
             }
         }
     }
-}
+}

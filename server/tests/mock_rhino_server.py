@@ -435,7 +435,8 @@ class MockRhinoServer:
         response = self._run_command_once(command)
         cmd_type = command.get("type", "")
         session = getattr(self._client, "session", None)
-        is_preview = bool((command.get("params") or {}).get("dry_run"))
+        params = command.get("params") or {}
+        is_preview = bool(params.get("dry_run") or params.get("validate_only"))
         if session and cmd_type in self._MUTATING_COMMANDS and not is_preview:
             self.last_changes.pop(session, None)
             self.last_changes[session] = {
@@ -699,6 +700,9 @@ class MockRhinoServer:
             "truncated": False,
         }
 
+    def _hidden_object_count(self) -> int:
+        return sum(1 for o in self.objects.values() if not o.get("visible", True))
+
     def _get_document_summary(self, params: Dict) -> Dict:
         """Return document summary."""
         # Count objects by type
@@ -712,7 +716,8 @@ class MockRhinoServer:
 
         return {
             "meta_data": {"name": "mock.3dm", "units": "Millimeters", "tolerance": 0.001},
-            "object_count": len(self.objects),
+            "object_count": len(self.objects) - self._hidden_object_count(),
+            "hidden_object_count": self._hidden_object_count(),
             "objects_by_type": type_counts,
             "objects_by_layer": layer_counts,
             "objects_by_layer_path": dict(layer_counts),
@@ -884,7 +889,8 @@ class MockRhinoServer:
             "angle_tolerance": 1.0,
             "current_layer": self.current_layer,
             "layer_count": len(self.layers),
-            "object_count": len(self.objects),
+            "object_count": len(self.objects) - self._hidden_object_count(),
+            "hidden_object_count": self._hidden_object_count(),
             "objects_by_type": dict(top_types),
             "selection_count": len(selected),
             "selected_ids": selected[:20],
@@ -1332,6 +1338,15 @@ class MockRhinoServer:
         if params.get("new_color"):
             color = params["new_color"]
             obj["color"] = {"r": color[0], "g": color[1], "b": color[2]}
+        if params.get("visible") is not None:
+            if obj.get("locked") and not params["visible"]:
+                raise MockRhinoError(
+                    "invalid_argument",
+                    f"Object '{obj_id}' is locked, and Rhino cannot hide a locked object",
+                    "Call update_object_attributes with locked=false and "
+                    "visible=false instead.",
+                )
+            obj["visible"] = params["visible"]
 
         self.objects[obj_id] = obj
         return obj
@@ -1848,12 +1863,34 @@ class MockRhinoServer:
         if not code:
             raise Exception("code is required")
         lowered = code.lower()
-        if "throw" in lowered or "syntax error" in lowered:
+        if "syntax error" in lowered:
             return {
                 "success": False,
-                "output": "partial output before error\n",
-                "message": "CompileError: simulated failure",
+                "phase": "compile",
+                "line": 1,
+                "column": 1,
+                "output": "",
+                "message": "Compilation failed, so nothing was run:\n  simulated failure",
             }
+        if params.get("validate_only"):
+            return {
+                "success": True,
+                "output": "",
+                "result": "The script compiles. Nothing was run.",
+            }
+        if "throw" in lowered:
+            result = {
+                "success": False,
+                "phase": "runtime",
+                "line": 1,
+                "column": 1,
+                "error_type": "Exception",
+                "output": "partial output before error\n",
+                "message": "Script failed at line 1: Exception: simulated failure",
+            }
+            if params.get("rollback_on_error"):
+                result["rolled_back"] = True
+            return result
         return {"success": True, "output": "Mock C# ran.\n"}
 
     # Precomputed 1x1 images (a transparent PNG and a white JPEG).
@@ -1900,7 +1937,8 @@ class MockRhinoServer:
                     "Use one of the available display modes: "
                     + ", ".join(self.DISPLAY_MODES) + ".")
             params["display_mode"] = match
-        for object_id in params.get("frame_object_ids") or []:
+        for object_id in [*(params.get("isolate_object_ids") or []),
+                          *(params.get("frame_object_ids") or [])]:
             if object_id not in self.objects:
                 raise MockRhinoError("not_found", f"Object not found: {object_id}",
                                      self.OBJECT_NOT_FOUND_GUIDANCE)
@@ -1942,7 +1980,9 @@ class MockRhinoServer:
                       zip(viewport["camera_location"], viewport["camera_target"])]
             viewport["camera_target"] = center
             viewport["camera_location"] = [c + o for c, o in zip(center, offset)]
-        visible = sum(1 for o in self.objects.values() if o.get("visible", True))
+        isolated = params.get("isolate_object_ids")
+        visible = sum(1 for i, o in self.objects.items()
+                      if o.get("visible", True) and (isolated is None or i in isolated))
         return {
             "image_data": image_b64,
             "mime_type": f"image/{image_format}",

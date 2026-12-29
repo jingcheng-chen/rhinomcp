@@ -12,7 +12,8 @@
     "angle_tolerance": { "type": "number", "description": "Model angle tolerance in degrees" },
     "current_layer": { "type": "string", "description": "Full path of the current layer" },
     "layer_count": { "type": "integer", "minimum": 0, "description": "Number of layers that are not deleted" },
-    "object_count": { "type": "integer", "minimum": 0 },
+    "object_count": { "type": "integer", "minimum": 0, "description": "Objects that are not hidden and not on a hidden layer" },
+    "hidden_object_count": { "type": "integer", "minimum": 0, "description": "Objects that are hidden or on a hidden layer; the other fields leave them out" },
     "objects_by_type": {
       "type": "object",
       "description": "Top eight object types by count, descending",

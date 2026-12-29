@@ -20,7 +20,12 @@
     },
     "object_count": {
       "type": "integer",
-      "description": "Total number of objects in document"
+      "description": "Number of objects that are not hidden and not on a hidden layer"
+    },
+    "hidden_object_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Objects that are hidden or on a hidden layer; the other counts and the bounding box leave them out"
     },
     "objects_by_type": {
       "type": "object",

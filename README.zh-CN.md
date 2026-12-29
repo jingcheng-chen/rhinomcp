@@ -196,7 +196,8 @@ MCP 服务器，而不是 `uvx rhinomcp` 这种本地 stdio 命令。如果你�
 ### 3. 启动 Rhino 桥接
 
 打开 Rhino 后，在命令行输入 **`mcpstart`**。这会启动 MCP 服务器要连接的 TCP 桥接
-（用 `mcpstop` 结束）。每个 Rhino 会话运行一次即可。
+（用 `mcpstop` 结束）。每个 Rhino 会话运行一次即可。若要随 Rhino 一起启动，在 Windows 上用
+`/runscript="_mcpstart"` 参数启动 Rhino，在 macOS 上运行 `open -a "Rhino 8" --args -runscript=_mcpstart`。
 
 ### 保持更新
 
@@ -284,6 +285,8 @@ that have different heights."_
 | `gh_set_preview_enabled`                                              | 打开或关闭整个定义的预览     |
 | `gh_build_graph` / `gh_mutate_graph`                                  | 一次批量调用构建或修改整张图 |
 | `gh_get_graph` / `gh_clear_graph`                                     | 按图 id 检视或清除对象       |
+| `gh_bake`                                                             | 将输出的几何体烘焙到 Rhino 文档 |
+| `gh_save_document`                                                    | 在 Rhino 主机上保存经过校验的 `.gh` 副本 |
 
 </details>
 

@@ -13,6 +13,11 @@
       "description": "Curves to loft through (at least 2)"
     },
     "closed": { "type": "boolean", "default": false },
+    "cap_planar_ends": {
+      "type": "boolean",
+      "default": false,
+      "description": "Cap planar holes at document tolerance. Every section curve must be closed, and all loft results must be valid solids before any are added; otherwise the command fails and adds nothing."
+    },
     "loft_type": {
       "type": "integer",
       "minimum": 0,

@@ -9,6 +9,16 @@
       "type": "string",
       "minLength": 1,
       "description": "C# code to compile and execute. Globals: doc (RhinoDoc), output (StringBuilder)."
+    },
+    "validate_only": {
+      "type": "boolean",
+      "default": false,
+      "description": "Compile the code and report its errors without running it."
+    },
+    "rollback_on_error": {
+      "type": "boolean",
+      "default": false,
+      "description": "If the script throws, undo its document changes. Refused while an undo group is open."
     }
   },
   "required": ["code"],

@@ -517,7 +517,7 @@ To add a command, the implementation must stay in sync across:
 ## Command Surface
 
 `contracts/protocol.json` defines 75 command types: 48 Rhino
-commands and 27 Grasshopper commands.
+commands and 30 Grasshopper commands.
 
 ### Rhino Commands
 
@@ -547,6 +547,7 @@ commands and 27 Grasshopper commands.
 | Solutions             | `gh_run_solution`, `gh_expire_solution`                                                                                                           |
 | Preview switch        | `gh_set_preview_enabled`                                                                                                                          |
 | Batch graph workflows | `gh_build_graph`, `gh_mutate_graph`, `gh_get_graph`, `gh_clear_graph`                                                                             |
+| Bake and save         | `gh_bake`, `gh_save_document`                                                                                                                     |
 
 ## Grasshopper Implementation
 

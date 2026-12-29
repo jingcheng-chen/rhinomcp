@@ -289,9 +289,11 @@ def test_new_commands():
         ("commands/boolean_intersection.json", {"object_ids": [GUID, GUID], "dry_run": True}),
         ("commands/create_objects.json", {"Box1": {"type": "BOX", "params": {"width": 1, "length": 1, "height": 1}}}),
         ("commands/execute_rhinocommon_csharp_code.json", {"code": "doc.Objects.AddPoint(0,0,0);"}),
+        ("commands/execute_rhinocommon_csharp_code.json", {"code": "x", "validate_only": True, "rollback_on_error": True}),
         ("commands/extrude_curve.json", {"curve_id": GUID, "direction": [0, 0, 10]}),
         ("commands/create_planar_region.json", {"outer_curve_id": GUID, "inner_curve_ids": []}),
         ("commands/loft.json", {"curve_ids": [GUID, GUID]}),
+        ("commands/loft.json", {"curve_ids": [GUID, GUID], "cap_planar_ends": True}),
         ("commands/modify_objects.json", {"objects": [{"id": GUID, "new_name": "X"}]}),
         ("commands/offset_curve.json", {"curve_id": GUID, "distance": 1.5}),
         ("commands/pipe.json", {"curve_id": GUID, "radius": 0.5}),
@@ -323,6 +325,7 @@ def test_new_commands():
         ("commands/gh_get_component_info.json", {"instance_id": GUID}),
         ("commands/gh_get_canvas_state.json", {"include_connections": True, "include_values": False, "max_items": 5}),
         ("commands/gh_capture_preview.json", {"viewport": "perspective", "width": 800, "height": 600, "graph_id": "TestGraph", "padding_factor": 1.2}),
+        ("commands/gh_capture_preview.json", {"targets": ["roof"], "isolate": True}),
         ("commands/gh_run_solution.json", {"expire_all": True}),
         ("commands/gh_expire_solution.json", {"component_ids": [GUID], "recompute": True}),
         ("commands/gh_build_graph.json", {
@@ -415,6 +418,10 @@ def test_new_commands():
         ("commands/gh_get_parameter_value.json", {"instance_id": GUID, "output_index": 0, "max_items": 10}),
         ("commands/gh_update_component.json", {"instance_id": GUID, "new_nickname": "Radius2", "position": [100, 200], "preview": False}),
         ("commands/gh_clear_canvas.json", {"include_groups": True, "recompute": False}),
+        ("commands/gh_bake.json", {"instance_id": GUID, "output_index": 0, "layer": "Default"}),
+        ("commands/gh_bake.json", {"nickname": "Ribs", "output_name": "C", "layer": "Level 1::Ribs", "name": "Rib", "color": [200, 40, 0]}),
+        ("commands/gh_save_document.json", {"path": "/Users/ada/Models/ribs.gh"}),
+        ("commands/gh_save_document.json", {"path": "C:\\Models\\ribs.GH", "overwrite": True}),
         ("commands/undo.json", {}),
         ("commands/undo.json", {"steps": 3}),
         ("commands/redo.json", {}),
@@ -1044,6 +1051,11 @@ def test_invalid_examples():
         ("commands/gh_get_parameter_value.json", {"nickname": "Radius", "output_index": -1}, "gh_get_parameter_value negative output"),
         ("commands/gh_update_component.json", {"instance_id": "12345678-1234-1234-1234-123456789012"}, "gh_update_component no updates"),
         ("commands/gh_clear_canvas.json", {"confirm": True}, "gh_clear_canvas unknown field"),
+        ("commands/gh_bake.json", {"nickname": "Ribs"}, "gh_bake missing layer"),
+        ("commands/gh_bake.json", {"layer": "Default"}, "gh_bake missing component"),
+        ("commands/gh_bake.json", {"nickname": "Ribs", "layer": "Default", "color": [1, 2]}, "gh_bake short color"),
+        ("commands/gh_save_document.json", {"path": "/Users/ada/Models/ribs.ghx"}, "gh_save_document other extension"),
+        ("commands/gh_save_document.json", {"overwrite": True}, "gh_save_document missing path"),
     ]
 
     all_rejected = True
@@ -1203,6 +1215,7 @@ def test_protocol_envelope():
         "gh_build_graph", "gh_mutate_graph", "gh_add_component", "gh_delete_component", "gh_layout_components", "gh_connect_components",
         "gh_disconnect_components", "gh_set_parameter_value",
         "gh_get_parameter_value", "gh_update_component", "gh_clear_canvas",
+        "gh_bake", "gh_save_document",
         "gh_set_preview_enabled",
     ]
 
@@ -1316,6 +1329,7 @@ def test_get_context_schema():
         "current_layer": "Legs",
         "layer_count": 4,
         "object_count": 12,
+        "hidden_object_count": 2,
         "objects_by_type": {"BREP": 8, "CURVE": 4},
         "selection_count": 1,
         "selected_ids": ["12345678-1234-1234-1234-123456789012"],
@@ -1375,6 +1389,7 @@ def test_capture_viewport_schema():
         ({"frame_bbox": {"min": [0, 0, 0], "max": [1, 2, 3]}}, "frame on bbox"),
         ({"format": "jpeg", "width": 400, "height": 300}, "jpeg"),
         ({"format": "png"}, "png"),
+        ({"isolate_object_ids": [ID], "zoom_to_fit": True}, "isolate and fit"),
     ]
     for payload, description in good_commands:
         if list(command.iter_errors(payload)):
@@ -1397,6 +1412,8 @@ def test_capture_viewport_schema():
         ({"lens_length": 0}, "zero lens length"),
         ({"frame_object_ids": []}, "empty frame ids"),
         ({"frame_object_ids": ["not-a-guid"]}, "bad frame id"),
+        ({"isolate_object_ids": []}, "empty isolate ids"),
+        ({"isolate_object_ids": ["not-a-guid"]}, "bad isolate id"),
         ({"frame_bbox": {"min": [0, 0, 0]}}, "bbox missing max"),
         ({"frame_bbox": {"min": [0, 0, 0], "max": [1, 1, 1], "pad": 1}}, "bbox extra key"),
         ({"camera": [0, 0, 0]}, "unknown param"),

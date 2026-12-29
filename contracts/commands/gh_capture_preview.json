@@ -67,6 +67,11 @@
       "maximum": 10,
       "default": 1.15,
       "description": "Multiplier used to add breathing room around the preview bounds."
+    },
+    "isolate": {
+      "type": "boolean",
+      "default": false,
+      "description": "Draw only the framed objects' previews in this capture. Needs graph_id or targets."
     }
   },
   "$defs": {

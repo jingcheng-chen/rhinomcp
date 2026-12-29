@@ -24,6 +24,7 @@ public partial class RhinoMCPFunctions
         var name = parameters["name"]?.ToString();
         var closed = parameters["closed"]?.ToObject<bool>() ?? false;
         var loftType = parameters["loft_type"]?.ToObject<int>() ?? 0;
+        var capPlanarEnds = parameters["cap_planar_ends"]?.ToObject<bool>() ?? false;
 
         if (curveIds == null || curveIds.Count < 2)
             throw new ArgumentException("Loft requires at least 2 curve IDs");
@@ -38,6 +39,11 @@ public partial class RhinoMCPFunctions
             var curve = obj.Geometry as Curve;
             if (curve == null)
                 throw new InvalidOperationException($"Object {idStr} is not a curve");
+
+            if (capPlanarEnds && !curve.IsClosed)
+                throw McpException.InvalidArgumentError(
+                    $"cap_planar_ends needs closed section curves; curve {idStr} is open",
+                    "Close that curve, or loft with cap_planar_ends=false for an open surface.");
 
             curves.Add(curve);
         }
@@ -57,6 +63,23 @@ public partial class RhinoMCPFunctions
         if (breps == null || breps.Length == 0)
             throw new InvalidOperationException("Loft operation failed - ensure curves are valid and compatible");
 
+        if (capPlanarEnds)
+        {
+            // Close every result before the first one reaches the document. A
+            // loft that is closed on itself is already a solid and has no ends.
+            for (var i = 0; i < breps.Length; i++)
+            {
+                var solid = breps[i].IsSolid ? breps[i] : breps[i].CapPlanarHoles(doc.ModelAbsoluteTolerance);
+                if (solid == null || !solid.IsValid || !solid.IsSolid)
+                    throw McpException.InvalidArgumentError(
+                        "Loft planar end capping failed: every result must be a valid solid; no results were added",
+                        "Use planar first and last section curves, or loft with cap_planar_ends=false to inspect the open surface.");
+                if (solid.SolidOrientation == BrepSolidOrientation.Inward)
+                    solid.Flip();
+                breps[i] = solid;
+            }
+        }
+
         var resultIds = new JArray();
         foreach (var brep in breps)
         {
@@ -74,7 +97,9 @@ public partial class RhinoMCPFunctions
         {
             ["result_ids"] = resultIds,
             ["count"] = breps.Length,
-            ["message"] = $"Loft created {breps.Length} surface(s)"
+            ["message"] = capPlanarEnds
+                ? $"Loft created {breps.Length} solid(s)"
+                : $"Loft created {breps.Length} surface(s)"
         };
     }
 

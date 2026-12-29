@@ -85,6 +85,67 @@ public partial class RhinoMCPFunctions
         };
     }
 
+    /// <summary>
+    /// The undo record the dispatcher opened for the running command, or 0 when
+    /// it has none: a read-only command or a preview, or Rhino declined it
+    /// because an undo group's or a running Rhino command's record is open.
+    /// The dispatcher sets it around each command and ends what is left in it.
+    /// </summary>
+    internal uint CurrentUndoRecord { get; set; }
+
+    /// <summary>
+    /// Refuse a command that was asked to roll back on failure while its changes
+    /// would land in a record it does not own: undoing that record would take
+    /// out other changes too.
+    /// </summary>
+    private void RequireOwnUndoRecord(RhinoDoc doc)
+    {
+        if (CurrentUndoRecord != 0) return;
+        const string refusal = "Nothing was run: rollback_on_error is not available ";
+        var group = LiveUndoGroup();
+        if (group != null)
+            throw new McpException(
+                McpException.InvalidArgument,
+                $"{refusal}while undo group '{group.Name}' is open{OwnerClause(group)}",
+                "Run the script after end_undo_group, or leave rollback_on_error out.");
+        if (doc != null && !doc.UndoRecordingEnabled)
+            throw new McpException(
+                McpException.RhinoError,
+                $"{refusal}because undo is turned off in this document",
+                "Turn undo back on in Rhino, or leave rollback_on_error out.");
+        throw new McpException(
+            McpException.RhinoError,
+            $"{refusal}while Rhino is recording another undo step, usually for a command that is still running",
+            "Finish or cancel the command running in Rhino, or leave rollback_on_error out.");
+    }
+
+    /// <summary>
+    /// Undo everything the running command changed so far. Only for a command
+    /// that passed RequireOwnUndoRecord. False when the command ended its record
+    /// itself or closed the document, so there is nothing safe to undo.
+    /// </summary>
+    private bool RollBackCurrentCommand(RhinoDoc doc)
+    {
+        if (RhinoDoc.FromRuntimeSerialNumber(doc.RuntimeSerialNumber) == null
+            || doc.CurrentUndoRecordSerialNumber != CurrentUndoRecord)
+            return false;
+
+        // Rhino drops a record that recorded nothing, and Undo would then revert
+        // the step before it, which is the user's. This event makes the record
+        // worth keeping, so Undo always finds this one.
+        doc.AddCustomUndoEvent("MCP: roll back", (sender, args) => { });
+        doc.EndUndoRecord(CurrentUndoRecord);
+        CurrentUndoRecord = 0;
+
+        uint openBefore = doc.CurrentUndoRecordSerialNumber;
+        bool undone = doc.Undo();
+        EndUndoRecordLeftOpen(doc, openBefore);
+        // A redo would bring the failed half of the script back.
+        if (undone) doc.ClearRedoRecords();
+        doc.Views.Redraw();
+        return undone;
+    }
+
     // Called outside a command, as the bridge calls them, RhinoDoc.Undo and
     // RhinoDoc.Redo leave the undo record Rhino opens for the step recording
     // (seen on Rhino 8.37 for macOS). Left open, every later change lands in
