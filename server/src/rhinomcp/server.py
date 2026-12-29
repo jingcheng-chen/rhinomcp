@@ -52,6 +52,7 @@ LONG_RUNNING_COMMANDS = frozenset(
         "gh_run_solution",
         "gh_expire_solution",
         "gh_set_parameter_value",
+        "gh_set_preview_enabled",
         # Reads, but queues behind the change it is asked about.
         "get_last_change_result",
         # Writes and reads back the whole document.
@@ -216,8 +217,10 @@ PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
         "components.size": ("0.5.2", None),
         "components.draw_paths": ("0.5.2", None),
         "components.draw_indices": ("0.5.2", None),
+        "preview_policy": ("0.5.5", None),
     },
     "gh_mutate_graph": {
+        "preview_policy": ("0.5.5", None),
         "operations.size": ("0.5.2", None),
         "operations.draw_paths": ("0.5.2", None),
         "operations.draw_indices": ("0.5.2", None),
@@ -237,6 +240,7 @@ COMMANDS_SINCE: Dict[str, str] = {
     "extrude_profile": "0.5.3",
     "array_linear": "0.5.3",
     "contour_curves": "0.5.3",
+    "gh_set_preview_enabled": "0.5.5",
 }
 PLUGIN_UPDATE_ADVICE = (
     "Update rhinomcp in Rhino's Package Manager (Tools > Package Manager > "

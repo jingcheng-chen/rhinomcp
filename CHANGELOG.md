@@ -4,6 +4,16 @@ Server and plugin share one version. Update them together: the server sends
 commands the matching plugin understands, and an older plugin silently ignores
 parameters it does not know.
 
+## 0.5.5 — unreleased
+
+- Grasshopper `gh_mutate_graph` now documents every supported operation and
+  returns supported-operation guidance for unknown ops.
+- Typed `preview_policy` (all/none/only_targets/exclude plus legacy modes) and
+  document-level `gh_set_preview_enabled` preview master switch.
+- `gh_get_parameter_value` returns structured Brep/Curve/Mesh acceptance
+  summaries; `gh_set_parameter_value`/`gh_build_graph.values` accept Rhino object
+  IDs for Curve/Mesh/Brep/Surface geometry inputs.
+
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 
 Fixes for calls that failed or hung. The two `all` selectors work again in a

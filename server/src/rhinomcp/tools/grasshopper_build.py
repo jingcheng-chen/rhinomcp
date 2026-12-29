@@ -11,6 +11,7 @@ from typing_extensions import TypedDict
 
 from rhinomcp.server import mcp
 from rhinomcp.tools._grasshopper_common import JsonValue, send_grasshopper_command
+from rhinomcp.tools.grasshopper_preview_policy import PreviewPolicy, normalize_preview_policy
 
 
 class _ValueUpdateRequired(TypedDict):
@@ -112,7 +113,7 @@ def gh_build_graph(
     connections: Optional[List[Dict[str, Any]]] = None,
     values: Optional[List[ValueUpdate]] = None,
     preview_updates: Optional[Dict[str, Any]] = None,
-    preview_policy: Optional[Dict[str, Any]] = None,
+    preview_policy: Optional[PreviewPolicy] = None,
     groups: Optional[List[Dict[str, Any]]] = None,
     layout: Optional[Dict[str, Any]] = None,
     graph_id: Optional[str] = None,
@@ -181,7 +182,7 @@ def gh_build_graph(
     if preview_updates is not None:
         params["preview_updates"] = preview_updates
     if preview_policy is not None:
-        params["preview_policy"] = preview_policy
+        params["preview_policy"] = normalize_preview_policy(preview_policy)
     if groups is not None:
         params["groups"] = groups
     if layout is not None:

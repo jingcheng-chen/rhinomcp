@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gh_set_preview_enabled",
+  "description": "Toggle the Grasshopper document-level live preview without changing object-level Hidden flags.",
+  "type": "object",
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "description": "True restores the previous preview mode; false suppresses all preview rendering."
+    }
+  },
+  "required": [
+    "enabled"
+  ],
+  "additionalProperties": false
+}

@@ -7,6 +7,7 @@ from mcp.server.mcpserver import Context
 
 from rhinomcp.server import mcp
 from rhinomcp.tools._grasshopper_common import send_grasshopper_command
+from rhinomcp.tools.grasshopper_preview_policy import PreviewPolicy, normalize_preview_policy
 
 
 @mcp.tool(
@@ -22,7 +23,7 @@ def gh_mutate_graph(
     ctx: Context,
     operations: List[Dict[str, Any]],
     graph_id: Optional[str] = None,
-    preview_policy: Optional[Dict[str, Any]] = None,
+    preview_policy: Optional[PreviewPolicy] = None,
     groups: Optional[List[Dict[str, Any]]] = None,
     layout: Optional[Dict[str, Any]] = None,
     verify: Optional[Dict[str, Any]] = None,
@@ -33,33 +34,39 @@ def gh_mutate_graph(
 ) -> Dict[str, Any]:
     """Batch edit, rewire, and verify an existing or new Grasshopper graph.
 
-    Use this after gh_build_graph for follow-up edits: insert components,
-    disconnect/reconnect wires, update values/preview/nicknames, delete objects,
-    group/layout the changed graph, recompute, and verify outputs in one
-    rollback-safe call. Selectors in source, target, layout targets, groups, and
-    preview_policy can be request-local aliases, persisted aliases, Grasshopper
-    instance GUIDs, or nicknames.
-
-    Port selection supports indices or names/nicknames:
+    Use this after gh_build_graph for transactional follow-up edits. Selectors in
+    source, target, layout targets, groups, and preview_policy can be
+    request-local aliases, persisted aliases, Grasshopper instance GUIDs, or
+    nicknames. Port selection supports indices or names/nicknames:
     source_output_name="R", target_input_name="L".
 
-    Insert a component between two existing components by GUID:
-    operations=[
-        {
-            "op": "disconnect",
-            "source": "source-guid",
-            "source_output_name": "G",
-            "target": "target-guid",
-            "target_input_name": "L",
-        },
-        {"op": "create", "alias": "flatten", "component_name": "Flatten Tree"},
-        {"op": "connect", "source": "source-guid", "source_output_name": "G", "target": "flatten"},
-        {"op": "connect", "source": "flatten", "target": "target-guid", "target_input_name": "L"},
-        {"op": "recompute"},
+    Supported operations (the ``op`` field is case-insensitive):
+    - create: alias + component_name/component_guid (optional nickname,
+      position, preview, enabled).
+    - connect: source + target (+ optional source_output_name/target_input_name
+      and source_output_index/target_input_index).
+    - set: target + value (+ input_name/input_index; spelling is "set", NOT
+      "update_value"). Use this to write a slider, toggle, panel or scalar
+      component input. Prefer gh_set_parameter_value for one-off scalar edits.
+    - update: target + properties such as nickname/new_nickname, alias, role,
+      position, preview, enabled, or Panel size/draw options. This changes
+      object metadata, not a value.
+    - disconnect: target + source (or disconnect_all=true).
+    - delete: target.
+    - recompute: no fields; forces a solution.
+
+    Example operations:
+    [
+      {"op": "create", "alias": "div", "component_name": "Divide Curve"},
+      {"op": "connect", "source": "crv", "target": "div", "target_input_name": "C"},
+      {"op": "set", "target": "div", "input_name": "N", "value": 64},
+      {"op": "update", "target": "div", "nickname": "SampleCount"}
     ]
 
-    Use layout={"enabled": True, "targets": ["source-guid", "flatten", "target-guid"], "max_columns": 4}
-    to keep the edited area readable.
+    Use gh_set_parameter_value to change a single input when you do not need a
+    batch transaction; it is shorter and runs the solution automatically. Use
+    this tool's ``set`` operation when several edits must share rollback,
+    verification, layout or one graph transaction.
 
     A create or update operation on a Panel also takes size ([width, height]
     in canvas units), draw_paths and draw_indices; resizing keeps the Panel's
@@ -75,7 +82,7 @@ def gh_mutate_graph(
     if graph_id is not None:
         params["graph_id"] = graph_id
     if preview_policy is not None:
-        params["preview_policy"] = preview_policy
+        params["preview_policy"] = normalize_preview_policy(preview_policy)
     if groups is not None:
         params["groups"] = groups
     if layout is not None:

@@ -35,8 +35,14 @@
             "$ref": "#/$defs/position",
             "description": "Canvas pivot position [x, y]."
           },
-          "nickname": { "type": "string", "minLength": 1 },
-          "role": { "type": "string", "minLength": 1 },
+          "nickname": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
           "value": {
             "description": "Initial value. Number Slider takes a number, Boolean Toggle a boolean, Panel a string, Value List an item name or index. A floating parameter (Integer, Number, Text, Boolean, Point, Vector, Plane) takes its data, or a list for several items. Refused on a component with inputs: set those with values."
           },
@@ -54,70 +60,133 @@
             "maximum": 12,
             "description": "Number Slider decimal places."
           },
-          "content": { "type": "string", "description": "Panel text content." },
-          "text": { "type": "string", "description": "Alias for Panel text content." },
+          "content": {
+            "type": "string",
+            "description": "Panel text content."
+          },
+          "text": {
+            "type": "string",
+            "description": "Alias for Panel text content."
+          },
           "size": {
             "type": "array",
-            "items": { "type": "number", "exclusiveMinimum": 0 },
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
             "minItems": 2,
             "maxItems": 2,
             "description": "Panel size [width, height] in canvas units. The Panel stays where it is. Refused on anything that is not a Panel."
           },
-          "draw_paths": { "type": "boolean", "description": "Panel only: show the data tree path above each branch." },
-          "draw_indices": { "type": "boolean", "description": "Panel only: show the item index beside each line." },
-          "preview": { "type": "boolean", "description": "Whether this object should show Grasshopper preview." },
-          "enabled": { "type": "boolean", "description": "Whether this object should be enabled for solving." }
+          "draw_paths": {
+            "type": "boolean",
+            "description": "Panel only: show the data tree path above each branch."
+          },
+          "draw_indices": {
+            "type": "boolean",
+            "description": "Panel only: show the item index beside each line."
+          },
+          "preview": {
+            "type": "boolean",
+            "description": "Whether this object should show Grasshopper preview."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether this object should be enabled for solving."
+          }
         },
-        "required": ["alias"],
+        "required": [
+          "alias"
+        ],
         "anyOf": [
-          { "required": ["component_name"] },
-          { "required": ["component_guid"] },
-          { "required": ["guid"] }
+          {
+            "required": [
+              "component_name"
+            ]
+          },
+          {
+            "required": [
+              "component_guid"
+            ]
+          },
+          {
+            "required": [
+              "guid"
+            ]
+          }
         ]
       }
     },
     "connections": {
       "description": "Wires between aliases or selectors. source and target usually reference component aliases from components.",
       "type": "array",
-      "items": { "$ref": "#/$defs/connection" },
+      "items": {
+        "$ref": "#/$defs/connection"
+      },
       "default": []
     },
     "values": {
       "description": "Optional post-create value writes. Each entry writes one value to one object: target selects the object (an alias from components is preferred; a persisted alias, Grasshopper instance GUID or nickname also resolves), value is the data, and a control target (Number Slider, Boolean Toggle, Panel, Value List or floating parameter) sets the control itself. For a component with inputs, use input_name (preferred) or input_index (default 0) to choose the input port; writing an input replaces its existing incoming sources. Number Slider entries may also set min, max and decimals.",
       "type": "array",
-      "items": { "$ref": "#/$defs/value_update" },
+      "items": {
+        "$ref": "#/$defs/value_update"
+      },
       "default": []
     },
     "preview_updates": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "enabled": { "type": "boolean" }
+        "enabled": {
+          "type": "boolean"
+        }
       }
     },
-    "preview_policy": { "$ref": "#/$defs/preview_policy" },
+    "preview_policy": {
+      "$ref": "#/$defs/preview_policy"
+    },
     "groups": {
       "type": "array",
-      "items": { "$ref": "#/$defs/group" }
+      "items": {
+        "$ref": "#/$defs/group"
+      }
     },
     "layout": {
       "oneOf": [
-        { "type": "boolean" },
+        {
+          "type": "boolean"
+        },
         {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "enabled": { "type": "boolean", "default": true },
-            "include_groups": { "type": "boolean", "default": false },
-            "x_spacing": { "type": "number", "exclusiveMinimum": 0, "default": 220 },
-            "y_spacing": { "type": "number", "exclusiveMinimum": 0, "default": 90 },
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "include_groups": {
+              "type": "boolean",
+              "default": false
+            },
+            "x_spacing": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "default": 220
+            },
+            "y_spacing": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "default": 90
+            },
             "max_columns": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
               "description": "Wrap graph-depth layout after this many columns to avoid a very long horizontal canvas."
             },
-            "start_position": { "$ref": "#/$defs/position" }
+            "start_position": {
+              "$ref": "#/$defs/position"
+            }
           }
         }
       ]
@@ -140,7 +209,9 @@
       "description": "Open Grasshopper and make the working document active before mutating, so live preview and screenshots can see the generated definition."
     }
   },
-  "required": ["components"],
+  "required": [
+    "components"
+  ],
   "$defs": {
     "guid": {
       "type": "string",
@@ -157,7 +228,9 @@
     },
     "position": {
       "type": "array",
-      "items": { "type": "number" },
+      "items": {
+        "type": "number"
+      },
       "minItems": 2,
       "maxItems": 2
     },
@@ -169,7 +242,10 @@
           "$ref": "#/$defs/selector",
           "description": "Source alias, GUID, or nickname."
         },
-        "source_output_index": { "type": "integer", "minimum": 0 },
+        "source_output_index": {
+          "type": "integer",
+          "minimum": 0
+        },
         "source_output_name": {
           "type": "string",
           "minLength": 1,
@@ -179,61 +255,145 @@
           "$ref": "#/$defs/selector",
           "description": "Target alias, GUID, or nickname."
         },
-        "target_input_index": { "type": "integer", "minimum": 0 },
+        "target_input_index": {
+          "type": "integer",
+          "minimum": 0
+        },
         "target_input_name": {
           "type": "string",
           "minLength": 1,
           "description": "Input parameter name or nickname on target, for example 'L' or 'List'."
         }
       },
-      "required": ["source", "target"]
+      "required": [
+        "source",
+        "target"
+      ]
     },
     "preview_policy": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "mode": { "type": "string", "enum": ["only", "show", "hide"] },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "only",
+            "show",
+            "hide",
+            "all",
+            "none",
+            "only_targets",
+            "exclude"
+          ]
+        },
         "targets": {
           "type": "array",
-          "items": { "$ref": "#/$defs/selector" },
-          "minItems": 1
+          "items": {
+            "type": "string"
+          }
         },
         "scope": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/selector" },
-          "minItems": 1
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "graph",
+                "touched",
+                "document"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
         },
-        "graph_id": { "type": "string", "minLength": 1 }
+        "graph_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "auto_disable": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "output_types": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "max_items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
       },
-      "required": ["mode", "targets"]
+      "required": [
+        "mode"
+      ]
     },
     "group": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "minLength": 1 },
-        "label": { "type": "string", "minLength": 1 },
-        "nickname": { "type": "string", "minLength": 1 },
-        "alias": { "$ref": "#/$defs/alias" },
-        "role": { "type": "string", "minLength": 1 },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nickname": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alias": {
+          "$ref": "#/$defs/alias"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
         "targets": {
           "description": "Members of the group, by alias, instance GUID or nickname. Without targets the group takes every object this request created.",
           "type": "array",
-          "items": { "$ref": "#/$defs/selector" },
+          "items": {
+            "$ref": "#/$defs/selector"
+          },
           "minItems": 1
         },
         "color": {
           "description": "Group colour as [r, g, b] or [r, g, b, a], each 0-255. Alpha defaults to 255. This is not Grasshopper's A;R;G;B order.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "minItems": 3,
           "maxItems": 4
         }
       },
       "anyOf": [
-        { "required": ["name"] },
-        { "required": ["label"] },
-        { "required": ["nickname"] }
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "label"
+          ]
+        },
+        {
+          "required": [
+            "nickname"
+          ]
+        }
       ]
     },
     "value_update": {
@@ -258,11 +418,25 @@
           "minLength": 1,
           "description": "Input port name or nickname on a component target, for example 'B' or 'Radius'. When given it takes precedence over input_index and input_index is not sent."
         },
-        "min": { "type": "number", "description": "Number Slider minimum." },
-        "max": { "type": "number", "description": "Number Slider maximum." },
-        "decimals": { "type": "integer", "minimum": 0, "maximum": 12, "description": "Number Slider decimal places." }
+        "min": {
+          "type": "number",
+          "description": "Number Slider minimum."
+        },
+        "max": {
+          "type": "number",
+          "description": "Number Slider maximum."
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12,
+          "description": "Number Slider decimal places."
+        }
       },
-      "required": ["target", "value"]
+      "required": [
+        "target",
+        "value"
+      ]
     }
   },
   "examples": [
@@ -291,10 +465,21 @@
         }
       ],
       "values": [
-        { "target": "slider_a", "value": 4.0, "decimals": 1 },
-        { "target": "add", "value": 2.0, "input_name": "B" }
+        {
+          "target": "slider_a",
+          "value": 4.0,
+          "decimals": 1
+        },
+        {
+          "target": "add",
+          "value": 2.0,
+          "input_name": "B"
+        }
       ],
-      "layout": { "enabled": true, "max_columns": 6 },
+      "layout": {
+        "enabled": true,
+        "max_columns": 6
+      },
       "open_canvas": true,
       "recompute": true
     }

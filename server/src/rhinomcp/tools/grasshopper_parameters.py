@@ -29,12 +29,15 @@ def gh_set_parameter_value(
     max: Optional[float] = None,
     decimals: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Set a slider, toggle, panel, value list, or regular input parameter value.
+    """Set one Grasshopper slider, toggle, panel, value list or component input.
 
-    Select the input by input_name or by input_index. input_name matches the
-    input's name or nickname; the nickname argument selects the component. When
-    input_name is given it takes precedence and input_index is not sent;
-    otherwise input_index selects the input (default 0).
+    Use this shorter tool for a single scalar/control edit when you do not need
+    a multi-edit transaction (use gh_mutate_graph op='set' for transactional or
+    batched edits). Select the component by instance_id or nickname; select its
+    input by input_name or input_index. When input_name is given it takes
+    precedence and input_index is not sent. Supported values: numbers, integers,
+    booleans, strings, points, vectors and planes. Curve/Mesh/Brep/Surface
+    geometry is not accepted by this version.
     """
     params: Dict[str, Any] = {"value": value}
     if input_name:
@@ -71,11 +74,14 @@ def gh_get_parameter_value(
     output_name: Optional[str] = None,
     max_items: int = 100,
 ) -> Dict[str, Any]:
-    """Read structured data from a Grasshopper output parameter.
+    """Read output data from a Grasshopper component for verification.
 
-    Select the output by output_name or by output_index. When output_name is
-    given it takes precedence and output_index is not sent; otherwise
-    output_index selects the output (default 0).
+    Select the component by instance_id or nickname and the output by
+    output_name or output_index (output_name wins when given). Geometry values
+    include compact summaries (Brep validity/solid/face/edge/volume/bounding
+    box; Curve closure/periodicity/degree/length); use grashopper_result
+    fields as a quick acceptance check, then bake or use analyze_objects when
+    full document metrics are needed. max_items caps returned items.
     """
     params: Dict[str, Any] = {"max_items": max_items}
     if output_name:
