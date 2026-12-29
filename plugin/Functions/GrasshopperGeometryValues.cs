@@ -1,169 +1,120 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Grasshopper.Kernel;
 using Grasshopper.Kernel.Parameters;
 using Grasshopper.Kernel.Types;
 using Newtonsoft.Json.Linq;
+using Rhino;
 using Rhino.Geometry;
 
 namespace RhinoMCPPlugin.Functions;
 
 public partial class RhinoMCPFunctions
 {
-    private static bool IsGeometryValueToken(JToken value)
-    {
-        if (value is JObject obj && obj["kind"] != null) return true;
-        if (value is JArray arr) return arr.Any(IsGeometryValueToken);
-        return false;
-    }
+    private const string GhGeometryValueGuidance =
+        "Pass a Rhino object id from get_objects as {\"kind\": \"rhino_id\", \"id\": \"<guid>\"}, or a list of them.";
 
     private static bool IsGeometryParam(IGH_Param param) =>
-        param is Param_Curve || param is Param_Brep || param is Param_Mesh || param is Param_Surface;
+        param is Param_Curve or Param_Brep or Param_Surface or Param_Mesh or Param_Geometry;
+
+    private static bool IsGeometryValueToken(JToken value) =>
+        value is JObject obj ? obj["kind"] != null : value is JArray items && items.Any(IsGeometryValueToken);
 
     /// <summary>
-    /// Handles geometry value objects such as {"kind":"rhino_id","id":"..."}.
-    /// Returns false only when the value is ordinary scalar data and the target
-    /// is not a geometry parameter. All validation happens before removing sources
-    /// or mutating PersistentData.
+    /// Copies Rhino objects into a geometry input, given as
+    /// {"kind": "rhino_id", "id": "..."} or a list of those. Returns false when
+    /// neither the value nor the input is geometry. Everything is read and
+    /// converted first, so a refused value leaves the input and its wires alone.
     /// </summary>
     private static bool TrySetGeometryParamValue(IGH_Param param, JToken value)
     {
-        bool geometryValue = IsGeometryValueToken(value);
-        if (!geometryValue)
+        bool geometryParam = IsGeometryParam(param);
+        if (!IsGeometryValueToken(value))
         {
-            if (IsGeometryParam(param))
+            if (geometryParam)
             {
-                // Allow existing scalar/string behavior? No: geometry params only accept
-                // geometry objects/arrays; refuse early with a helpful message.
                 throw McpException.InvalidArgumentError(
-                    "GH_GEOMETRY_INVALID: geometry parameters require a geometry value such as {\"kind\":\"rhino_id\",\"id\":\"...\"}.",
-                    "Pass a Rhino object id (from get_objects) as {\"kind\":\"rhino_id\",\"id\":\"<guid>\"} or an array of such values.");
+                    $"'{param.Name}' takes geometry, not a plain value.", GhGeometryValueGuidance);
             }
             return false;
         }
-        if (!IsGeometryParam(param))
+        if (!geometryParam)
         {
             throw McpException.InvalidArgumentError(
-                $"GH_GEOMETRY_TYPE_MISMATCH: parameter '{param.Name}' ({param.GetType().Name}) is not a Curve/Brep/Mesh/Surface geometry input.",
-                "Connect the geometry to a compatible component input, or choose a Curve, Brep, Mesh or Surface parameter.");
+                $"'{param.Name}' ({SafeParamTypeName(param)}) takes no Rhino object.",
+                "Rhino objects go into Curve, Brep, Surface, Mesh and Geometry inputs. Put the object in a floating " +
+                "parameter of one of those types and wire it from there.");
         }
 
-        var items = new List<IGH_Goo>();
-        foreach (var token in FlattenValueTokens(value))
+        var geometry = (value is JArray list ? list : new JArray { value.DeepClone() }).Select(RhinoGeometryFromToken).ToList();
+        switch (param)
         {
-            if (token is not JObject spec || spec["kind"] == null)
-            {
-                throw McpException.InvalidArgumentError(
-                    "GH_GEOMETRY_INVALID: geometry array entries must be objects with kind and id.",
-                    "Use [{\"kind\":\"rhino_id\",\"id\":\"<guid>\"}, ...].");
-            }
-            string kind = spec["kind"]!.ToString().ToLowerInvariant();
-            if (kind != "rhino_id")
-            {
-                throw McpException.InvalidArgumentError(
-                    $"GH_GEOMETRY_INVALID: unsupported geometry value kind '{kind}'.",
-                    "This version supports kind='rhino_id'. Use a Rhino object id from get_objects.");
-            }
-            string idText = spec["id"]?.ToString();
-            if (string.IsNullOrWhiteSpace(idText) || !Guid.TryParse(idText, out var guid))
-            {
-                throw McpException.InvalidArgumentError(
-                    "GH_GEOMETRY_OBJECT_NOT_FOUND: rhino_id requires a valid GUID id.",
-                    "Pass id exactly as get_objects returns it.");
-            }
-            var doc = Rhino.RhinoDoc.ActiveDoc;
-            if (doc == null)
-            {
-                throw McpException.InvalidArgumentError(
-                    "GH_GEOMETRY_NO_ACTIVE_DOCUMENT: no active Rhino document.",
-                    "Open a Rhino document and retry.");
-            }
-            var obj = doc.Objects.Find(guid);
-            if (obj == null)
-            {
-                throw McpException.InvalidArgumentError(
-                    $"GH_GEOMETRY_OBJECT_NOT_FOUND: Rhino object '{idText}' was not found.",
-                    "Call get_objects to find a valid object id in the active document.");
-            }
-            if (obj.Geometry == null || !obj.Geometry.IsValid)
-            {
-                throw McpException.InvalidArgumentError(
-                    $"GH_GEOMETRY_INVALID: Rhino object '{idText}' has invalid geometry.",
-                    "Choose a valid Curve, Brep, Mesh or Surface object.");
-            }
-            items.Add(ConvertGeometryForParam(param, obj.Geometry, idText));
-        }
-
-        param.RemoveAllSources();
-        var pdProp = param.GetType().GetProperty("PersistentData");
-        if (pdProp == null)
-        {
-            throw McpException.InvalidArgumentError(
-                $"GH_GEOMETRY_TYPE_MISMATCH: parameter '{param.Name}' ({param.GetType().FullName}) has no PersistentData store.",
-                "Use a standard Curve/Brep/Mesh/Surface geometry parameter.");
-        }
-        var pd = pdProp.GetValue(param);
-        if (pd == null)
-        {
-            throw McpException.InvalidArgumentError("GH_GEOMETRY_INVALID: parameter data store is unavailable.", "Retry on an active Grasshopper document.");
-        }
-        pd.GetType().GetMethod("ClearData")?.Invoke(pd, null);
-        var append = pd.GetType().GetMethods().FirstOrDefault(m => m.Name == "Append" && m.GetParameters().Length == 1);
-        if (append == null)
-        {
-            throw McpException.InvalidArgumentError("GH_GEOMETRY_INVALID: parameter data store has no append method.", "Use a standard Grasshopper geometry parameter.");
-        }
-        foreach (var item in items)
-        {
-            var goo = append.Invoke(pd, new object[] { item });
-            if (goo is bool ok && !ok)
-                throw McpException.InvalidArgumentError($"GH_GEOMETRY_TYPE_MISMATCH: could not append {item.GetType().Name} to '{param.Name}'.", "Check the target parameter type.");
+            case Param_Curve curves:
+                SetPersistentItems(curves, geometry.Select(g => new GH_Curve(ConvertRhinoGeometry<Curve>(param, g))));
+                break;
+            case Param_Brep breps:
+                SetPersistentItems(breps, geometry.Select(g => new GH_Brep(ConvertRhinoGeometry<Brep>(param, g))));
+                break;
+            case Param_Surface surfaces:
+                SetPersistentItems(surfaces, geometry.Select(g => new GH_Surface(SingleFaceBrep(param, g))));
+                break;
+            case Param_Mesh meshes:
+                SetPersistentItems(meshes, geometry.Select(g => new GH_Mesh(ConvertRhinoGeometry<Mesh>(param, g))));
+                break;
+            case Param_Geometry any:
+                SetPersistentItems(any, geometry.Select(g => GH_Convert.ToGeometricGoo(g) ?? throw WrongGeometry(param, g)));
+                break;
         }
         return true;
     }
 
-    private static IEnumerable<JToken> FlattenValueTokens(JToken value)
+    private static void SetPersistentItems<T>(GH_PersistentParam<T> param, IEnumerable<T> items) where T : class, IGH_Goo
     {
-        if (value is JArray arr)
-        {
-            foreach (var item in arr)
-                foreach (var nested in FlattenValueTokens(item))
-                    yield return nested;
-        }
-        else
-        {
-            yield return value;
-        }
+        var converted = items.ToList();
+        param.RemoveAllSources();
+        param.PersistentData.ClearData();
+        converted.ForEach(item => param.PersistentData.Append(item));
     }
 
-    private static IGH_Goo ConvertGeometryForParam(IGH_Param param, GeometryBase geometry, string sourceId)
+    /// <summary>A copy of the Rhino object's geometry; Grasshopper keeps it without a link to the object.</summary>
+    private static GeometryBase RhinoGeometryFromToken(JToken token)
     {
-        switch (param)
+        string kind = (token as JObject)?["kind"]?.ToString();
+        if (kind != "rhino_id")
         {
-            case Param_Curve:
-                if (geometry is Curve curve)
-                {
-                    var dup = curve.DuplicateCurve();
-                    dup.Transform(Transform.Identity);
-                    return new GH_Curve(dup);
-                }
-                break;
-            case Param_Brep:
-                if (geometry is Brep brep) return new GH_Brep(brep.DuplicateBrep());
-                if (geometry is Extrusion ext) return new GH_Brep(ext.ToBrep());
-                if (geometry is Surface surf) return new GH_Brep(surf.ToBrep());
-                break;
-            case Param_Surface:
-                if (geometry is Surface surface) return new GH_Surface((Surface)surface.Duplicate());
-                if (geometry is Brep single && single.Faces.Count == 1) return new GH_Surface(single.Faces[0].DuplicateSurface());
-                break;
-            case Param_Mesh:
-                if (geometry is Mesh mesh) return new GH_Mesh(mesh.DuplicateMesh());
-                break;
+            throw McpException.InvalidArgumentError(
+                kind == null ? "Every geometry value needs kind and id." : $"Unknown geometry value kind '{kind}'.",
+                GhGeometryValueGuidance);
         }
-        throw McpException.InvalidArgumentError(
-            $"GH_GEOMETRY_TYPE_MISMATCH: object {sourceId} is {geometry.GetType().Name}, which cannot feed parameter type {param.GetType().Name}.",
-            "Pick a compatible Curve/Brep/Mesh/Surface object (a single-face Brep is required for a Surface input).");
+        var id = McpException.ParseGuid(token["id"]?.ToString());
+        var geometry = RhinoDoc.ActiveDoc.Objects.FindId(id)?.Geometry ?? throw McpException.ObjectNotFound(id.ToString());
+        return geometry.Duplicate();
     }
+
+    private static T ConvertRhinoGeometry<T>(IGH_Param param, GeometryBase geometry) where T : GeometryBase
+    {
+        if (geometry is T same) return same;
+        if (typeof(T) == typeof(Brep) && geometry is Surface surface)
+        {
+            // Extrusion derives from Surface; its own ToBrep keeps the caps.
+            var brep = surface is Extrusion extrusion ? extrusion.ToBrep() : surface.ToBrep();
+            if (brep != null) return (T)(GeometryBase)brep;
+        }
+        throw WrongGeometry(param, geometry);
+    }
+
+    /// <summary>A Grasshopper surface is a one-face Brep, which is what keeps a trimmed face trimmed.</summary>
+    private static Brep SingleFaceBrep(IGH_Param param, GeometryBase geometry)
+    {
+        var brep = ConvertRhinoGeometry<Brep>(param, geometry);
+        if (brep.Faces.Count == 1) return brep;
+        throw McpException.InvalidArgumentError(
+            $"'{param.Name}' takes one surface, and the object has {brep.Faces.Count} faces.",
+            "Use a Brep input for a polysurface, or explode the object and pass one face.");
+    }
+
+    private static McpException WrongGeometry(IGH_Param param, GeometryBase geometry) =>
+        McpException.InvalidArgumentError(
+            $"'{param.Name}' ({SafeParamTypeName(param)}) cannot take a {geometry.ObjectType}.",
+            "Pick an object of the input's type, or a component input that takes this geometry.");
 }

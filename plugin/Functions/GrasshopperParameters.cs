@@ -14,6 +14,10 @@ namespace RhinoMCPPlugin.Functions;
 
 public partial class RhinoMCPFunctions
 {
+    // Volume and edge checks run on Rhino's main thread, so a long list is
+    // measured only at its start; the items after that keep the short form.
+    private const int MaxGeometryMetricItems = 10;
+
     [McpCommand("gh_set_parameter_value")]
     public JObject GhSetParameterValue(JObject parameters)
     {
@@ -132,7 +136,7 @@ public partial class RhinoMCPFunctions
 
     private static JObject ParamValueToJson(IGH_DocumentObject obj, IGH_Param param, int maxItems)
     {
-        var result = ParamVolatileDataToJson(param, maxItems);
+        var result = ParamVolatileDataToJson(param, maxItems, MaxGeometryMetricItems);
         result["instance_id"] = obj.InstanceGuid.ToString();
         result["nickname"] = obj.NickName;
         result["param_name"] = param.Name;
@@ -185,7 +189,7 @@ public partial class RhinoMCPFunctions
         activeObject.ComputeData();
     }
 
-    private static JObject ParamVolatileDataToJson(IGH_Param param, int maxItems)
+    private static JObject ParamVolatileDataToJson(IGH_Param param, int maxItems, int metricItems = 0)
     {
         var data = param.VolatileData;
         var branches = new JArray();
@@ -201,7 +205,7 @@ public partial class RhinoMCPFunctions
                 {
                     break;
                 }
-                items.Add(ExtractGrasshopperValue(item));
+                items.Add(ExtractGrasshopperValue(item, withMetrics: itemCount < metricItems));
                 itemCount++;
             }
             branches.Add(new JObject
@@ -224,7 +228,7 @@ public partial class RhinoMCPFunctions
         };
     }
 
-    private static JToken ExtractGrasshopperValue(object item)
+    private static JToken ExtractGrasshopperValue(object item, bool withMetrics = false)
     {
         if (item == null) return JValue.CreateNull();
         if (item is GH_Number number) return number.Value;
@@ -261,71 +265,85 @@ public partial class RhinoMCPFunctions
         }
         if (item is GH_Curve curve)
         {
-            if (curve.Value == null)
+            var result = new JObject
             {
-                return new JObject { ["type"] = "Curve", ["geometry_available"] = false };
+                ["type"] = "Curve",
+                ["is_closed"] = curve.Value?.IsClosed ?? false,
+                ["length"] = curve.Value?.GetLength() ?? 0
+            };
+            if (withMetrics && curve.Value != null)
+            {
+                result["is_planar"] = curve.Value.IsPlanar(Rhino.RhinoDoc.ActiveDoc?.ModelAbsoluteTolerance ?? 0.001);
+                result["degree"] = curve.Value.Degree;
+                result["span_count"] = curve.Value.SpanCount;
+                AddGeometryMetrics(result, curve.Value);
             }
-            var metrics = new JObject { ["type"] = "Curve" };
-            AddGhCurveMetrics(metrics, curve.Value);
-            metrics["is_valid"] = curve.Value.IsValid;
-            metrics["planar"] = curve.Value.IsPlanar(Rhino.RhinoDoc.ActiveDoc?.ModelAbsoluteTolerance ?? 0.001);
-            metrics["bbox"] = Serializer.SerializeBBox(curve.Value.GetBoundingBox(true));
-            return metrics;
+            return result;
         }
         if (item is GH_Surface surface)
         {
-            if (surface.Value == null)
+            var result = new JObject { ["type"] = "Surface" };
+            if (withMetrics && surface.Value != null)
             {
-                return new JObject { ["type"] = "Surface", ["geometry_available"] = false };
+                result["area"] = AreaMassProperties.Compute(surface.Value)?.Area;
+                AddGeometryMetrics(result, surface.Value);
             }
-            var metrics = new JObject { ["type"] = "Surface" };
-            metrics["is_valid"] = surface.Value.IsValid;
-            var bbox = surface.Value.GetBoundingBox(true);
-            if (bbox.IsValid) metrics["bbox"] = Serializer.SerializeBBox(bbox);
-            return metrics;
+            return result;
         }
         if (item is GH_Brep brep)
         {
-            if (brep.Value == null)
+            var result = new JObject
             {
-                return new JObject { ["type"] = "Brep", ["geometry_available"] = false };
+                ["type"] = "Brep",
+                ["is_solid"] = brep.Value?.IsSolid ?? false,
+                ["faces"] = brep.Value?.Faces.Count ?? 0
+            };
+            if (withMetrics && brep.Value != null)
+            {
+                result["edge_count"] = brep.Value.Edges.Count;
+                result["naked_edge_count"] = brep.Value.Edges.Count(edge => edge.Valence == EdgeAdjacency.Naked);
+                // An open Brep encloses nothing, so a volume for it would mislead.
+                if (brep.Value.IsSolid)
+                {
+                    result["volume"] = VolumeMassProperties.Compute(brep.Value)?.Volume;
+                }
+                AddGeometryMetrics(result, brep.Value);
             }
-            var metrics = new JObject { ["type"] = "Brep" };
-            AddGhBrepMetrics(metrics, brep.Value);
-            metrics["faces"] = brep.Value.Faces.Count;
-            metrics["is_valid"] = brep.Value.IsValid;
-            metrics["bbox"] = Serializer.SerializeBBox(brep.Value.GetBoundingBox(true));
-            metrics["solid_orientation"] = brep.Value.IsSolid
-                ? (brep.Value.SolidOrientation == BrepSolidOrientation.Inward ? "inward" : "outward")
-                : "none";
-            return metrics;
+            return result;
         }
         if (item is GH_Mesh mesh)
         {
-            if (mesh.Value == null)
-            {
-                return new JObject { ["type"] = "Mesh", ["geometry_available"] = false };
-            }
-            var metrics = new JObject
+            var result = new JObject
             {
                 ["type"] = "Mesh",
-                ["vertices"] = mesh.Value.Vertices.Count,
-                ["faces"] = mesh.Value.Faces.Count,
-                ["is_valid"] = mesh.Value.IsValid,
-                ["is_closed"] = mesh.Value.IsClosed,
-                ["naked_edge_count"] = mesh.Value.GetNakedEdges()?.Length ?? 0
+                ["vertices"] = mesh.Value?.Vertices.Count ?? 0,
+                ["faces"] = mesh.Value?.Faces.Count ?? 0
             };
-            var bbox = mesh.Value.GetBoundingBox(true);
-            if (bbox.IsValid) metrics["bbox"] = Serializer.SerializeBBox(bbox);
-            return metrics;
+            if (withMetrics && mesh.Value != null)
+            {
+                result["is_closed"] = mesh.Value.IsClosed;
+                AddGeometryMetrics(result, mesh.Value);
+            }
+            return result;
         }
         if (item is IGH_Goo goo)
         {
-            return new JObject
+            var result = new JObject
             {
                 ["type"] = goo.TypeName,
                 ["description"] = goo.ToString()
             };
+            if (withMetrics && goo is GH_Box box)
+            {
+                result["is_solid"] = true;
+                result["volume"] = box.Value.Volume;
+            }
+            if (withMetrics && goo is IGH_GeometricGoo geometric)
+            {
+                result["is_valid"] = geometric.IsValid;
+                result["bbox"] = Serializer.SerializeBBox(geometric.Boundingbox);
+            }
+            return result;
         }
         return item.ToString() ?? "null";
     }
@@ -453,6 +471,12 @@ public partial class RhinoMCPFunctions
         }
     }
 
+    private static void AddGeometryMetrics(JObject result, GeometryBase geometry)
+    {
+        result["is_valid"] = geometry.IsValid;
+        result["bbox"] = Serializer.SerializeBBox(geometry.GetBoundingBox(true));
+    }
+
     private static void SetParamValue(IGH_Param param, JToken value)
     {
         if (TrySetGeometryParamValue(param, value))
@@ -460,6 +484,7 @@ public partial class RhinoMCPFunctions
             param.ExpireSolution(true);
             return;
         }
+
         param.RemoveAllSources();
 
         if (param is Param_Number numberParam)
@@ -565,28 +590,4 @@ public partial class RhinoMCPFunctions
         }
         return Plane.WorldXY;
     }
-
-    private static void AddGhCurveMetrics(JObject metrics, Curve curve)
-    {
-        metrics["length"] = curve.GetLength();
-        metrics["is_closed"] = curve.IsClosed;
-        metrics["is_periodic"] = curve.IsPeriodic;
-        metrics["degree"] = curve.Degree;
-        metrics["span_count"] = curve.SpanCount;
-        metrics["start_point"] = Serializer.SerializePoint(curve.PointAtStart);
-        metrics["end_point"] = Serializer.SerializePoint(curve.PointAtEnd);
-    }
-
-    private static void AddGhBrepMetrics(JObject metrics, Brep brep)
-    {
-        metrics["is_solid"] = brep.IsSolid;
-        metrics["face_count"] = brep.Faces.Count;
-        metrics["edge_count"] = brep.Edges.Count;
-        metrics["vertex_count"] = brep.Vertices.Count;
-        metrics["naked_edge_count"] = brep.Edges.Count(edge => edge.Valence == EdgeAdjacency.Naked);
-        var volume = VolumeMassProperties.Compute(brep);
-        if (volume != null)
-        {
-            metrics["volume"] = volume.Volume;
-        }
-    }}
+}

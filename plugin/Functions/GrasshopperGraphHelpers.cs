@@ -413,176 +413,6 @@ public partial class RhinoMCPFunctions
         return createdGroups;
     }
 
-    private static JObject ApplyPreviewPolicy(
-        GH_Document doc,
-        Dictionary<string, IGH_DocumentObject> aliases,
-        JObject policy,
-        IEnumerable<IGH_DocumentObject> touchedObjects,
-        string graphId)
-    {
-        if (policy == null)
-        {
-            return null;
-        }
-
-        string mode = (OptionalString(policy, "mode") ?? "only_targets").ToLowerInvariant();
-        var targets = ResolveGraphTargets(doc, aliases, policy["targets"], "preview target");
-        var finalStates = new Dictionary<Guid, JObject>();
-        var targetIds = new HashSet<Guid>(targets.Select(t => t.InstanceGuid));
-        var touched = touchedObjects?.Where(o => o != null).Distinct().ToList() ?? new List<IGH_DocumentObject>();
-
-        void SetPreview(IGH_DocumentObject obj, bool visible)
-        {
-            if (obj is not IGH_PreviewObject previewObj)
-            {
-                return;
-            }
-            previewObj.Hidden = !visible;
-            var state = new JObject
-            {
-                ["instance_id"] = obj.InstanceGuid.ToString(),
-                ["nickname"] = obj.NickName,
-                ["preview"] = visible
-            };
-            AddGraphMetadataFields(state, obj);
-            finalStates[obj.InstanceGuid] = state;
-        }
-
-        List<IGH_DocumentObject> ResolveScope()
-        {
-            var scopeToken = policy["scope"];
-            if (scopeToken is JArray)
-            {
-                return ResolveGraphTargets(doc, aliases, scopeToken, "preview scope");
-            }
-            if (scopeToken != null && scopeToken.Type == JTokenType.String)
-            {
-                string scopeName = scopeToken.ToString().Trim().ToLowerInvariant();
-                if (scopeName == "touched")
-                {
-                    return touched.ToList();
-                }
-                if (scopeName == "document")
-                {
-                    return doc.Objects.Where(o => o is not GH_Group).ToList();
-                }
-                if (scopeName == "graph")
-                {
-                    var graphObjects = GetGraphObjects(doc, OptionalString(policy, "graph_id") ?? graphId);
-                    return graphObjects.Count > 0 ? graphObjects : touched.ToList();
-                }
-                return ResolveGraphTargets(doc, aliases, scopeToken, "preview scope");
-            }
-
-            string scopeGraphId = OptionalString(policy, "graph_id") ?? graphId;
-            var result = GetGraphObjects(doc, scopeGraphId);
-            if (result.Count == 0)
-            {
-                result = touched.ToList();
-            }
-            if (result.Count == 0)
-            {
-                result = doc.Objects.Where(o => o is not GH_Group).ToList();
-            }
-            return result;
-        }
-
-        switch (mode)
-        {
-            case "all":
-            {
-                foreach (var obj in ResolveScope())
-                {
-                    SetPreview(obj, true);
-                }
-                break;
-            }
-            case "none":
-            {
-                foreach (var obj in ResolveScope())
-                {
-                    SetPreview(obj, false);
-                }
-                break;
-            }
-            case "only":
-            case "only_targets":
-            {
-                foreach (var obj in ResolveScope())
-                {
-                    SetPreview(obj, false);
-                }
-                foreach (var obj in targets)
-                {
-                    SetPreview(obj, true);
-                }
-                break;
-            }
-            case "exclude":
-            {
-                foreach (var obj in ResolveScope())
-                {
-                    SetPreview(obj, !targetIds.Contains(obj.InstanceGuid));
-                }
-                break;
-            }
-            case "show":
-            {
-                foreach (var obj in targets)
-                {
-                    SetPreview(obj, true);
-                }
-                break;
-            }
-            case "hide":
-            {
-                foreach (var obj in targets)
-                {
-                    SetPreview(obj, false);
-                }
-                break;
-            }
-            default:
-                throw McpException.InvalidArgumentError(
-                    $"Unsupported preview_policy.mode '{mode}'. Supported modes: all, none, only_targets, exclude, only, show, hide.",
-                    "Use mode='only_targets' with targets to show only the final output, mode='exclude' to hide noisy intermediates, or the legacy only/show/hide forms.");
-        }
-
-        JToken autoDisable = policy["auto_disable"];
-        if (autoDisable is JObject autoDisableSpec)
-        {
-            var noisyTypes = new HashSet<string>(
-                (autoDisableSpec["output_types"] as JArray ?? new JArray())
-                    .Select(t => t.ToString())
-                    .Where(t => !string.IsNullOrWhiteSpace(t)),
-                StringComparer.OrdinalIgnoreCase);
-            int? maxItems = autoDisableSpec["max_items"]?.ToObject<int?>();
-            var scope = ResolveScope();
-            foreach (var obj in scope)
-            {
-                if (obj is not IGH_Component component || targetIds.Contains(obj.InstanceGuid))
-                {
-                    continue;
-                }
-                bool noisyType = noisyTypes.Count > 0 && component.Params.Output.Any(
-                    p => noisyTypes.Contains(p.TypeName) || noisyTypes.Contains(p.Name));
-                bool tooMany = maxItems.HasValue && component.Params.Output.Any(p => p.VolatileDataCount > maxItems.Value);
-                if (noisyType || tooMany)
-                {
-                    SetPreview(obj, false);
-                }
-            }
-        }
-
-        return new JObject
-        {
-            ["mode"] = mode,
-            ["final_state_count"] = finalStates.Count,
-            ["final_preview_state"] = new JArray(finalStates.Values),
-            ["effective_preview_count"] = CountEffectiveGrasshopperPreviews(doc),
-            ["doc_preview_mode"] = doc.PreviewMode.ToString()
-        };
-    }
     private static JObject VerifyGrasshopperOutputs(
         GH_Document doc,
         Dictionary<string, IGH_DocumentObject> aliases,
@@ -709,7 +539,8 @@ public partial class RhinoMCPFunctions
                 ["passed"] = passed,
                 ["data_count"] = dataCount,
                 ["branch_count"] = outputParam.VolatileData.PathCount,
-                ["sample"] = new JArray(itemInfos.Take(maxItems).Select(item => item.Json)),
+                ["sample"] = new JArray(itemInfos.Take(maxItems)
+                    .Select((item, i) => ExtractGrasshopperValue(item.Item, withMetrics: i < MaxGeometryMetricItems))),
                 ["runtime_messages"] = runtimeMessages,
                 ["failures"] = failures
             });
@@ -728,7 +559,7 @@ public partial class RhinoMCPFunctions
     {
         public string Type { get; init; }
         public bool? IsSolid { get; init; }
-        public JToken Json { get; init; }
+        public object Item { get; init; }
     }
 
     private static IEnumerable<GrasshopperDataItemInfo> GrasshopperDataItems(IGH_Param param)
@@ -740,8 +571,8 @@ public partial class RhinoMCPFunctions
                 yield return new GrasshopperDataItemInfo
                 {
                     Type = GrasshopperItemType(item),
-                    IsSolid = item is GH_Brep brep ? brep.Value?.IsSolid : null,
-                    Json = ExtractGrasshopperValue(item)
+                    IsSolid = item is GH_Brep brep ? brep.Value?.IsSolid : item is GH_Box ? true : null,
+                    Item = item
                 };
             }
         }

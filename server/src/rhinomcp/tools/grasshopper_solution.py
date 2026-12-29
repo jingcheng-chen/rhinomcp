@@ -22,7 +22,7 @@ def gh_run_solution(
     ctx: Context,
     expire_all: bool = False,
 ) -> Dict[str, Any]:
-    """Run the active Grasshopper solution and report runtime warnings/errors.\n\n    Use this after editing a graph when recompute was deferred or when you want\n    to recheck outputs. For a long solving graph, prefer the async job tool when\n    available rather than relying on the synchronous wait.\n    """
+    """Run a Grasshopper solution and report runtime warnings/errors."""
     return send_grasshopper_command("gh_run_solution", {"expire_all": expire_all})
 
 
@@ -58,9 +58,9 @@ def gh_expire_solution(
 
 
 @mcp.tool(
-    title="Enable or disable Grasshopper document preview",
+    title="Switch Grasshopper preview",
     annotations=ToolAnnotations(
-        title="Enable or disable Grasshopper document preview",
+        title="Switch Grasshopper preview",
         read_only_hint=False,
         destructive_hint=False,
         open_world_hint=False,
@@ -70,12 +70,10 @@ def gh_set_preview_enabled(
     ctx: Context,
     enabled: bool,
 ) -> Dict[str, Any]:
-    """Toggle the Grasshopper document-level live preview.
+    """Switch the preview of the whole Grasshopper definition on or off.
 
-    This is the master switch for every preview object in the active document;
-    it does not change object-level Hidden flags, solve data, or baked geometry.
-    Disable it before large solves to reduce Rhino viewport load, then enable it
-    again to restore the previous preview mode. Use gh_bake for persistent
-    Rhino geometry.
+    Switch it off before a heavy solve, so Rhino does not draw every step, and
+    on again to get the previous mode back. Per-object preview settings and
+    outputs stay as they are; use preview_policy to choose single objects.
     """
     return send_grasshopper_command("gh_set_preview_enabled", {"enabled": enabled})

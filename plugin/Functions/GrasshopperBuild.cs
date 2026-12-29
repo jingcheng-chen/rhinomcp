@@ -33,6 +33,7 @@ public partial class RhinoMCPFunctions
         int connectionCount = 0;
         int valueCount = 0;
         JObject layoutResult = null;
+        GhPreviewPolicyRun previewPolicy = null;
         var startPosition = new PointF(40, 40);
 
         try
@@ -139,7 +140,7 @@ public partial class RhinoMCPFunctions
             var createdComponents = created.ToList();
             var groups = CreateGrasshopperGroups(doc, parameters["groups"] as JArray, aliases, created, graphId, created);
 
-            var previewPolicy = ApplyPreviewPolicy(doc, aliases, parameters["preview_policy"] as JObject, created, graphId);
+            previewPolicy = ApplyPreviewPolicy(doc, aliases, parameters["preview_policy"] as JObject, created, graphId);
 
             mutationStopwatch.Stop();
             long solutionDurationMs = 0;
@@ -154,6 +155,7 @@ public partial class RhinoMCPFunctions
                 solutionStopwatch.Stop();
                 solutionDurationMs = solutionStopwatch.ElapsedMilliseconds;
             }
+            HideNoisyPreviews(doc, previewPolicy);
 
             RedrawGrasshopperCanvas(startPosition);
 
@@ -187,7 +189,7 @@ public partial class RhinoMCPFunctions
                 ["components"] = components,
                 ["groups"] = groups,
                 ["layout"] = layoutResult,
-                ["preview_policy"] = previewPolicy,
+                ["preview_policy"] = PreviewPolicyToJson(doc, previewPolicy),
                 ["diagnostics"] = BuildGrasshopperDiagnostics(createdComponents),
                 ["visibility"] = GrasshopperVisibilityState(doc),
                 ["summary"] = BuildGraphSummary(doc, created, graphId, null),
@@ -198,6 +200,7 @@ public partial class RhinoMCPFunctions
         {
             if (rollbackOnError && created.Count > 0)
             {
+                previewPolicy?.Restore();
                 doc.RemoveObjects(created, false);
                 RunGrasshopperSolution(doc, false);
                 RedrawGrasshopperCanvas();

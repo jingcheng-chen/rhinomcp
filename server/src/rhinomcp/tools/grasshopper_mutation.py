@@ -7,7 +7,10 @@ from mcp.server.mcpserver import Context
 
 from rhinomcp.server import mcp
 from rhinomcp.tools._grasshopper_common import send_grasshopper_command
-from rhinomcp.tools.grasshopper_preview_policy import PreviewPolicy, normalize_preview_policy
+from rhinomcp.tools._grasshopper_preview_policy import (
+    PreviewPolicy,
+    normalize_preview_policy,
+)
 
 
 @mcp.tool(
@@ -34,39 +37,36 @@ def gh_mutate_graph(
 ) -> Dict[str, Any]:
     """Batch edit, rewire, and verify an existing or new Grasshopper graph.
 
-    Use this after gh_build_graph for transactional follow-up edits. Selectors in
-    source, target, layout targets, groups, and preview_policy can be
-    request-local aliases, persisted aliases, Grasshopper instance GUIDs, or
-    nicknames. Port selection supports indices or names/nicknames:
-    source_output_name="R", target_input_name="L".
+    Use this after gh_build_graph for follow-up edits that belong together: they
+    share one rollback, one solve and one verification. For a single value,
+    gh_set_parameter_value is shorter. Selectors in source, target, layout
+    targets, groups, and preview_policy can be request-local aliases, persisted
+    aliases, Grasshopper instance GUIDs, or nicknames.
 
-    Supported operations (the ``op`` field is case-insensitive):
-    - create: alias + component_name/component_guid (optional nickname,
-      position, preview, enabled).
-    - connect: source + target (+ optional source_output_name/target_input_name
-      and source_output_index/target_input_index).
-    - set: target + value (+ input_name/input_index; spelling is "set", NOT
-      "update_value"). Use this to write a slider, toggle, panel or scalar
-      component input. Prefer gh_set_parameter_value for one-off scalar edits.
-    - update: target + properties such as nickname/new_nickname, alias, role,
-      position, preview, enabled, or Panel size/draw options. This changes
-      object metadata, not a value.
-    - disconnect: target + source (or disconnect_all=true).
+    Operations, by op:
+    - create: alias and component_name or component_guid; optional nickname,
+      position, value (with min/max/decimals), preview, enabled, role.
+    - connect: source and target; the ports by source_output_name or
+      source_output_index and target_input_name or target_input_index.
+    - set: target and value; input_name or input_index on a component. A
+      geometry input takes {"kind": "rhino_id", "id": "<guid>"} and copies that
+      Rhino object's geometry.
+    - update: target and any of nickname, position, preview, enabled, alias,
+      role. It does not write a value; set does.
+    - disconnect: target and source, or disconnect_all.
     - delete: target.
-    - recompute: no fields; forces a solution.
+    - recompute: solves even with recompute=False.
 
-    Example operations:
-    [
-      {"op": "create", "alias": "div", "component_name": "Divide Curve"},
-      {"op": "connect", "source": "crv", "target": "div", "target_input_name": "C"},
-      {"op": "set", "target": "div", "input_name": "N", "value": 64},
-      {"op": "update", "target": "div", "nickname": "SampleCount"}
+    Insert a component between two existing ones:
+    operations=[
+        {"op": "disconnect", "source": "source-guid", "target": "target-guid", "target_input_name": "L"},
+        {"op": "create", "alias": "flatten", "component_name": "Flatten Tree"},
+        {"op": "connect", "source": "source-guid", "source_output_name": "G", "target": "flatten"},
+        {"op": "connect", "source": "flatten", "target": "target-guid", "target_input_name": "L"},
     ]
 
-    Use gh_set_parameter_value to change a single input when you do not need a
-    batch transaction; it is shorter and runs the solution automatically. Use
-    this tool's ``set`` operation when several edits must share rollback,
-    verification, layout or one graph transaction.
+    Use layout={"enabled": True, "targets": ["source-guid", "flatten", "target-guid"], "max_columns": 4}
+    to keep the edited area readable.
 
     A create or update operation on a Panel also takes size ([width, height]
     in canvas units), draw_paths and draw_indices; resizing keeps the Panel's

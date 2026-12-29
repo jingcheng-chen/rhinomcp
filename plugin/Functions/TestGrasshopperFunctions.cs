@@ -521,6 +521,128 @@ public partial class RhinoMCPFunctions
                 }
             });
 
+            Record("gh_rhino_object_as_input", () =>
+            {
+                var rhinoDoc = RhinoDoc.ActiveDoc;
+                // A disk is a trimmed plane: losing the trim would measure 100, not 78.54.
+                var disk = Rhino.Geometry.Brep.CreateTrimmedPlane(
+                    Rhino.Geometry.Plane.WorldXY,
+                    new Rhino.Geometry.Circle(Rhino.Geometry.Plane.WorldXY, 5).ToNurbsCurve());
+                var diskId = rhinoDoc.Objects.AddBrep(disk);
+                var pointId = rhinoDoc.Objects.AddPoint(new Rhino.Geometry.Point3d(1, 2, 3));
+                try
+                {
+                    JObject FromRhino(Guid id) => new() { ["kind"] = "rhino_id", ["id"] = id.ToString() };
+                    var graph = GhBuildGraph(new JObject
+                    {
+                        ["graph_id"] = "MCPTestRhinoInput",
+                        ["components"] = new JArray
+                        {
+                            new JObject { ["alias"] = "ri_surface", ["component_name"] = "Surface", ["value"] = FromRhino(diskId) },
+                            new JObject { ["alias"] = "ri_area", ["component_name"] = "Area" },
+                            new JObject { ["alias"] = "ri_curve", ["component_name"] = "Curve" }
+                        },
+                        ["connections"] = new JArray { new JObject { ["source"] = "ri_surface", ["target"] = "ri_area" } }
+                    });
+                    foreach (var alias in ((JObject)graph["aliases"]).Properties()) createdIds.Add(alias.Value.ToString());
+
+                    double Area() => GhGetParameterValue(new JObject { ["nickname"] = "ri_area", ["output_name"] = "Area" })
+                        .SelectToken("values[0].items[0]")?.ToObject<double>() ?? 0;
+                    double wired = Area();
+                    if (Math.Abs(wired - 78.54) > 0.01)
+                        throw new InvalidOperationException($"The trimmed face measured {wired}, expected 78.54.");
+
+                    foreach (var (target, input, value) in new (string, string, JToken)[]
+                    {
+                        ("ri_area", "Geometry", 5),
+                        ("ri_area", "Geometry", FromRhino(Guid.NewGuid())),
+                        ("ri_curve", null, FromRhino(pointId))
+                    })
+                    {
+                        bool refused = false;
+                        var request = new JObject { ["nickname"] = target, ["value"] = value };
+                        if (input != null) request["input_name"] = input;
+                        try { GhSetParameterValue(request); }
+                        catch (McpException) { refused = true; }
+                        if (!refused) throw new InvalidOperationException($"{target} accepted {value.ToString(Newtonsoft.Json.Formatting.None)}.");
+                    }
+                    if (Math.Abs(Area() - wired) > 1e-9)
+                        throw new InvalidOperationException("A refused value disconnected the input.");
+                }
+                finally
+                {
+                    rhinoDoc.Objects.Delete(diskId, true);
+                    rhinoDoc.Objects.Delete(pointId, true);
+                }
+            });
+
+            Record("gh_preview_policy_and_switch", () =>
+            {
+                var graph = GhBuildGraph(new JObject
+                {
+                    ["graph_id"] = "MCPTestPreview",
+                    ["components"] = new JArray
+                    {
+                        new JObject { ["alias"] = "pv_series", ["component_name"] = "Series" },
+                        new JObject { ["alias"] = "pv_points", ["component_name"] = "Construct Point" },
+                        new JObject { ["alias"] = "pv_box", ["component_name"] = "Center Box" }
+                    },
+                    ["connections"] = new JArray { new JObject { ["source"] = "pv_series", ["target"] = "pv_points" } },
+                    // Ten points against one box; only the solve tells them apart.
+                    ["preview_policy"] = new JObject { ["mode"] = "all", ["auto_disable"] = new JObject { ["max_items"] = 5 } }
+                });
+                foreach (var alias in ((JObject)graph["aliases"]).Properties()) createdIds.Add(alias.Value.ToString());
+
+                var definition = GetActiveGrasshopperDocument();
+                bool Shown(string alias) => !((Grasshopper.Kernel.IGH_PreviewObject)ResolveGraphObject(definition, null, alias, "test")).Hidden;
+                void Expect(string step, bool points, bool box)
+                {
+                    if (Shown("pv_points") != points || Shown("pv_box") != box)
+                        throw new InvalidOperationException($"{step}: points shown {Shown("pv_points")}, box shown {Shown("pv_box")}.");
+                }
+                JObject Mutate(JObject policy, string graphId = "MCPTestPreview", JObject verify = null) => GhMutateGraph(new JObject
+                {
+                    ["graph_id"] = graphId,
+                    ["operations"] = new JArray { new JObject { ["op"] = "recompute" } },
+                    ["preview_policy"] = policy,
+                    ["verify"] = verify,
+                    ["fail_on_verification_error"] = true
+                });
+                void ExpectRefused(string step, Action call)
+                {
+                    try { call(); }
+                    catch (Exception e) when (e is McpException or InvalidOperationException) { return; }
+                    throw new InvalidOperationException($"{step} was accepted.");
+                }
+
+                Expect("auto_disable", false, true);
+                Mutate(new JObject { ["mode"] = "exclude", ["targets"] = new JArray { "pv_box" } });
+                Expect("exclude", true, false);
+                ExpectRefused("An empty scope", () => Mutate(new JObject { ["mode"] = "none" }, "MCPTestNoSuchGraph"));
+                Expect("empty scope", true, false);
+                ExpectRefused("A failed verification", () => Mutate(
+                    new JObject { ["mode"] = "all" },
+                    verify: new JObject { ["outputs"] = new JArray { new JObject { ["target"] = "pv_box", ["expect_count_exact"] = 9 } } }));
+                Expect("rollback", true, false);
+
+                var modeBefore = definition.PreviewMode;
+                try
+                {
+                    definition.PreviewMode = Grasshopper.Kernel.GH_PreviewMode.Wireframe;
+                    GhSetPreviewEnabled(new JObject { ["enabled"] = false });
+                    GhSetPreviewEnabled(new JObject { ["enabled"] = false });
+                    if (definition.PreviewMode != Grasshopper.Kernel.GH_PreviewMode.Disabled)
+                        throw new InvalidOperationException("gh_set_preview_enabled did not switch the preview off.");
+                    GhSetPreviewEnabled(new JObject { ["enabled"] = true });
+                    if (definition.PreviewMode != Grasshopper.Kernel.GH_PreviewMode.Wireframe)
+                        throw new InvalidOperationException($"The preview came back as {definition.PreviewMode}, not Wireframe.");
+                }
+                finally
+                {
+                    definition.PreviewMode = modeBefore;
+                }
+            });
+
             Record("gh_mutate_graph_fail_on_verification_error", () =>
             {
                 bool threw = false;

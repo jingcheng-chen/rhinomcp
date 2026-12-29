@@ -545,6 +545,7 @@ commands and 27 Grasshopper commands.
 | Connections           | `gh_connect_components`, `gh_disconnect_components`                                                                                               |
 | Parameters and data   | `gh_set_parameter_value`, `gh_get_parameter_value`                                                                                                |
 | Solutions             | `gh_run_solution`, `gh_expire_solution`                                                                                                           |
+| Preview switch        | `gh_set_preview_enabled`                                                                                                                          |
 | Batch graph workflows | `gh_build_graph`, `gh_mutate_graph`, `gh_get_graph`, `gh_clear_graph`                                                                             |
 
 ## Grasshopper Implementation
@@ -641,7 +642,9 @@ command. Supported operation names are:
 It also supports:
 
 - Alias and graph-id selectors.
-- Preview policy for new and existing components.
+- Preview policy for new and existing components. Its scope is resolved before
+  any preview changes and never widens to the whole definition by itself;
+  `auto_disable` runs after the solve, when the outputs hold their data.
 - Groups and layout.
 - Verification of outputs.
 - `fail_on_verification_error`, which turns failed verification into a tool error.

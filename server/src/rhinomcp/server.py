@@ -52,7 +52,6 @@ LONG_RUNNING_COMMANDS = frozenset(
         "gh_run_solution",
         "gh_expire_solution",
         "gh_set_parameter_value",
-        "gh_set_preview_enabled",
         # Reads, but queues behind the change it is asked about.
         "get_last_change_result",
         # Writes and reads back the whole document.
@@ -173,9 +172,15 @@ CAPABILITIES_COMMAND = "describe_capabilities"
 # error, so the server checks the plugin actually connected before sending.
 #
 # When you add a parameter to an existing command, register it here with the
-# plugin version that introduces it and the value that means "not used". A
+# plugin version that introduces it and the value that means "not used", or a
+# function that tells the values an older plugin already understood. A
 # dotted name ("filters.ids") reaches a key inside an object parameter, and
 # through a list to the same key on each of its entries ("components.size").
+_PREVIEW_POLICY_SINCE: Dict[str, tuple] = {
+    "preview_policy.mode": ("0.5.5", lambda mode: mode in ("only", "show", "hide")),
+    "preview_policy.scope": ("0.5.5", lambda scope: isinstance(scope, list)),
+    "preview_policy.auto_disable": ("0.5.5", None),
+}
 PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
     "sweep1": {"cap_planar_ends": ("0.4.0", False)},
     "select_objects": {
@@ -204,6 +209,7 @@ PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
     # Panel display options. In the two graph commands they sit on the entries
     # of a list, which a dotted name walks into.
     "gh_add_component": {
+        "value.kind": ("0.5.5", None),
         "size": ("0.5.2", None),
         "draw_paths": ("0.5.2", None),
         "draw_indices": ("0.5.2", None),
@@ -217,14 +223,19 @@ PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
         "components.size": ("0.5.2", None),
         "components.draw_paths": ("0.5.2", None),
         "components.draw_indices": ("0.5.2", None),
-        "preview_policy": ("0.5.5", None),
+        "components.value.kind": ("0.5.5", None),
+        "values.value.kind": ("0.5.5", None),
+        **_PREVIEW_POLICY_SINCE,
     },
     "gh_mutate_graph": {
-        "preview_policy": ("0.5.5", None),
         "operations.size": ("0.5.2", None),
         "operations.draw_paths": ("0.5.2", None),
         "operations.draw_indices": ("0.5.2", None),
+        "operations.value.kind": ("0.5.5", None),
+        **_PREVIEW_POLICY_SINCE,
     },
+    # A Rhino object as the value of a geometry input.
+    "gh_set_parameter_value": {"value.kind": ("0.5.5", None)},
 }
 # Commands added after describe_capabilities (0.3.2) existed, so a plugin too
 # old to report its command table is still refused with the right advice.
@@ -639,7 +650,9 @@ class RhinoConnection:
 
         for name, (introduced, unused) in PARAMS_SINCE.get(command_type, {}).items():
             value = _param_value(params, name)
-            if value is None or value == unused:
+            if value is None:
+                continue
+            if unused(value) if callable(unused) else value == unused:
                 continue
             if capabilities is None:
                 raise Exception(

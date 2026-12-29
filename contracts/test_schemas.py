@@ -410,6 +410,8 @@ def test_new_commands():
         ("commands/gh_connect_components.json", {"source_instance_id": GUID, "source_output_index": 0, "target_instance_id": GUID, "target_input_name": "Radius"}),
         ("commands/gh_disconnect_components.json", {"target_instance_id": GUID, "target_input_index": 0, "disconnect_all": True}),
         ("commands/gh_set_parameter_value.json", {"nickname": "Radius", "value": 7.5, "input_index": 0}),
+        ("commands/gh_set_parameter_value.json", {"nickname": "Rail", "value": {"kind": "rhino_id", "id": GUID}}),
+        ("commands/gh_set_preview_enabled.json", {"enabled": False}),
         ("commands/gh_get_parameter_value.json", {"instance_id": GUID, "output_index": 0, "max_items": 10}),
         ("commands/gh_update_component.json", {"instance_id": GUID, "new_nickname": "Radius2", "position": [100, 200], "preview": False}),
         ("commands/gh_clear_canvas.json", {"include_groups": True, "recompute": False}),
@@ -1023,6 +1025,8 @@ def test_invalid_examples():
         ("commands/gh_mutate_graph.json", {"operations": [{"op": "rename", "target": "x"}]}, "gh_mutate_graph bad op"),
         ("commands/gh_mutate_graph.json", {"operations": [{"op": "create", "alias": "bad alias", "component_name": "Panel"}]}, "gh_mutate_graph bad alias"),
         ("commands/gh_mutate_graph.json", {"operations": [{"op": "update", "target": "x"}], "preview_policy": {"mode": "show"}}, "gh_mutate_graph preview policy missing targets"),
+        ("commands/gh_set_preview_enabled.json", {}, "gh_set_preview_enabled missing enabled"),
+        ("commands/gh_set_preview_enabled.json", {"enabled": "off"}, "gh_set_preview_enabled enabled not boolean"),
         ("commands/gh_mutate_graph.json", {"operations": [{"op": "update", "target": "x"}], "layout": {"max_columns": 0}}, "gh_mutate_graph bad layout max_columns"),
         ("commands/gh_mutate_graph.json", {"operations": [{"op": "update", "target": "x"}], "open_canvas": "yes"}, "gh_mutate_graph open_canvas not boolean"),
         ("commands/gh_mutate_graph.json", {"operations": [{"op": "update", "target": "x"}], "verify": {"outputs": []}}, "gh_mutate_graph empty verify outputs"),
@@ -1199,6 +1203,7 @@ def test_protocol_envelope():
         "gh_build_graph", "gh_mutate_graph", "gh_add_component", "gh_delete_component", "gh_layout_components", "gh_connect_components",
         "gh_disconnect_components", "gh_set_parameter_value",
         "gh_get_parameter_value", "gh_update_component", "gh_clear_canvas",
+        "gh_set_preview_enabled",
     ]
 
     all_passed = True

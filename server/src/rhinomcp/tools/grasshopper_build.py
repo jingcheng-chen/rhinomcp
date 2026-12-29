@@ -11,7 +11,10 @@ from typing_extensions import TypedDict
 
 from rhinomcp.server import mcp
 from rhinomcp.tools._grasshopper_common import JsonValue, send_grasshopper_command
-from rhinomcp.tools.grasshopper_preview_policy import PreviewPolicy, normalize_preview_policy
+from rhinomcp.tools._grasshopper_preview_policy import (
+    PreviewPolicy,
+    normalize_preview_policy,
+)
 
 
 class _ValueUpdateRequired(TypedDict):
@@ -33,6 +36,9 @@ class _ValueUpdateRequired(TypedDict):
                 "Value to apply. A control target sets itself (slider numbers "
                 "with optional min/max/decimals, toggle booleans, panel strings, "
                 "value-list item name or index, floating-parameter data or list). "
+                "A Curve, Brep, Surface, Mesh or Geometry parameter or input takes "
+                'a Rhino object: {"kind": "rhino_id", "id": "<guid>"} or a list of '
+                "them. "
                 "A component target writes into the input chosen by "
                 "input_name/input_index and replaces its existing sources."
             )
@@ -131,7 +137,9 @@ def gh_build_graph(
     components by persisted alias, Grasshopper instance GUID, or nickname.
 
     Number Slider components support value/min/max/decimals. A floating
-    parameter such as Integer, Number or Text takes its data in value.
+    parameter such as Integer, Number or Text takes its data in value; a
+    Curve, Brep, Surface or Mesh one takes {"kind": "rhino_id", "id": "<guid>"}
+    and copies that Rhino object's geometry.
     Components with inputs refuse a component-level value: set their inputs
     with values entries or wires.
 
