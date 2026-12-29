@@ -289,6 +289,7 @@ def test_new_commands():
         ("commands/boolean_intersection.json", {"object_ids": [GUID, GUID], "dry_run": True}),
         ("commands/create_objects.json", {"Box1": {"type": "BOX", "params": {"width": 1, "length": 1, "height": 1}}}),
         ("commands/execute_rhinocommon_csharp_code.json", {"code": "doc.Objects.AddPoint(0,0,0);"}),
+        ("commands/execute_rhinocommon_csharp_code.json", {"code": "x", "validate_only": True, "rollback_on_error": True}),
         ("commands/extrude_curve.json", {"curve_id": GUID, "direction": [0, 0, 10]}),
         ("commands/create_planar_region.json", {"outer_curve_id": GUID, "inner_curve_ids": []}),
         ("commands/loft.json", {"curve_ids": [GUID, GUID]}),

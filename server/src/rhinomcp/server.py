@@ -200,6 +200,11 @@ PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
         "frame_bbox": ("0.5.0", None),
         "format": ("0.5.0", "png"),
     },
+    # An older plugin would run a script it was only asked to compile.
+    "execute_rhinocommon_csharp_code": {
+        "validate_only": ("0.5.5", False),
+        "rollback_on_error": ("0.5.5", False),
+    },
     # Panel display options. In the two graph commands they sit on the entries
     # of a list, which a dotted name walks into.
     "gh_add_component": {
@@ -366,8 +371,6 @@ def timeout_guidance(command_type: str, can_recover: bool = False) -> str:
 
 ERROR_CODES = (
     "invalid_argument",
-    "bridge_unreachable",
-    "bridge_not_rhinomcp",
     "not_found",
     "unsupported",
     "rhino_error",

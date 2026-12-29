@@ -202,9 +202,9 @@ To clean up a stale `rhinomcp` process each time your client launches:
 ### 3. Start the Rhino bridge
 
 With Rhino open, type **`mcpstart`** in the command line. This starts the TCP bridge the server
-connects to (`mcpstop` ends it). Run it once per Rhino session. To start the bridge automatically
-when Rhino launches, pass `/runscript="_mcpstart"` on the Rhino command line (or put `_mcpstart` in
-your Rhino startup macro).
+connects to (`mcpstop` ends it). Run it once per Rhino session. To start it together with Rhino,
+launch Rhino with `/runscript="_mcpstart"` on Windows or `open -a "Rhino 8" --args -runscript=_mcpstart`
+on macOS.
 
 `mcpstatus` prints the port, the document and the connected clients. On Windows, `mcpwindow` opens
 the tray window that lists every running Rhino (see "Several Rhino instances at once").

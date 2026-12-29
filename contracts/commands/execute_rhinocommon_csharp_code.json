@@ -13,20 +13,14 @@
     "validate_only": {
       "type": "boolean",
       "default": false,
-      "description": "Compile and return diagnostics without executing the script."
+      "description": "Compile the code and report its errors without running it."
     },
     "rollback_on_error": {
       "type": "boolean",
       "default": false,
-      "description": "Undo the script's undo record if it fails."
-    },
-    "parameters": {
-      "type": "object",
-      "description": "Optional JSON parameter object exposed as globals.parameters to C# scripts/feature templates."
+      "description": "If the script throws, undo its document changes. Refused while an undo group is open."
     }
   },
-  "required": [
-    "code"
-  ],
+  "required": ["code"],
   "additionalProperties": false
 }

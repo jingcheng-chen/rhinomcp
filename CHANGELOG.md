@@ -6,14 +6,16 @@ parameters it does not know.
 
 ## 0.5.5 — unreleased
 
-- `execute_rhinocommon_csharp_code` accepts `validate_only` and `rollback_on_error`,
-  returns structured compile/runtime errors with script line numbers and optional
-  JSON `parameters`; parameterized features can be saved/listed/read/run/deleted
-  with `save_feature`, `list_features`, `get_feature`, `run_feature`,
-  `delete_feature`.
-- `get_connection_diagnostics` exposes bounded read-only bridge diagnostics as
-  an MCP tool; `bridge_unreachable` / `bridge_not_rhinomcp` error codes are
-  retained. Start Rhino's bridge with `mcpstart` or `/runscript="_mcpstart"`.
+### Plugin and server
+
+- `execute_rhinocommon_csharp_code` takes `validate_only`, which compiles the
+  script and reports its errors without running it, and `rollback_on_error`,
+  which undoes a script's document changes when it throws. A script cannot be
+  rolled back inside an undo group, so there the call is refused before
+  anything runs. A plugin older than 0.5.5 would ignore both and run the
+  script, so the server refuses them there with update advice.
+- A failed C# script reports the `phase` it failed in (`compile` or
+  `runtime`), the `line` and `column` in the script, and every inner exception.
 
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 

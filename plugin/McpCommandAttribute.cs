@@ -42,6 +42,13 @@ public sealed class McpCommandAttribute : Attribute
     /// </summary>
     public bool SupportsDryRun { get; set; }
 
+    /// <summary>
+    /// If true, the handler honors a params-level validate_only flag by checking
+    /// its input without running it, so the dispatcher treats such a call like a
+    /// dry_run: no undo record, no perception blocks, no last change result.
+    /// </summary>
+    public bool SupportsValidateOnly { get; set; }
+
     public McpCommandAttribute(string name)
     {
         Name = name;

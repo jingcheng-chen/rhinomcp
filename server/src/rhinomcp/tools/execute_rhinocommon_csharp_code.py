@@ -3,7 +3,7 @@ import os
 from mcp.server.mcpserver import Context
 from mcp.types import ToolAnnotations
 from rhinomcp.server import get_rhino_connection, mcp, logger
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 
 def _enabled() -> bool:
@@ -24,7 +24,6 @@ def execute_rhinocommon_csharp_code(
     code: str,
     validate_only: bool = False,
     rollback_on_error: bool = False,
-    parameters: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Execute RhinoCommon C# code directly in Rhino.
@@ -48,12 +47,12 @@ def execute_rhinocommon_csharp_code(
 
     3. Use `output.AppendLine()` to return results to the caller (like print() in Python)
 
-    Prefer structured modeling tools (create_objects, extrude_profile, loft, cut_holes, boolean_*, Grasshopper tools) when one fits; use this script only for one-off analysis or operations without a typed wrapper.
-
     Parameters:
     - code: The C# code to execute
-    - validate_only: Compile and return diagnostics without running the script (default False)
-    - rollback_on_error: When true and the script fails, undo its Rhino undo record automatically and report rolled_back/rollback_status (default False). External file/network/process side effects are not undone.
+    - validate_only: Compile the code and report its errors without running it (default False)
+    - rollback_on_error: If the script throws, undo everything it changed in the
+      document first (default False). Refused before the script runs while an undo
+      group is open, because the script then has no undo step of its own.
 
     Example Usage:
     --------------
@@ -98,11 +97,13 @@ def execute_rhinocommon_csharp_code(
     - success: Whether the code executed successfully
     - output: Any output from output.AppendLine() calls
     - message: Error message if failed (includes compilation errors)
-    - on failure: phase, line, error_type, diagnostics, rollback_status="manual_undo"
+    - phase, line, column: If failed, "compile" (nothing ran) or "runtime", and
+      where in the script; line and column are null when unknown
+    - rolled_back: With rollback_on_error, whether a failed run was undone
 
     Document changes the script makes are recorded as one undo step, so a
     single `undo` reverses them, including after a script that fails partway.
-    They are not rolled back automatically. Files written, network calls and
+    They are not rolled back automatically without rollback_on_error. Files written, network calls and
     processes started by the script are outside Rhino's undo and stay.
 
     Safety: this tool compiles+runs arbitrary C# inside Rhino. Gated by the
@@ -119,11 +120,11 @@ def execute_rhinocommon_csharp_code(
     try:
         logger.info("Executing RhinoCommon C# code")
         rhino = get_rhino_connection()
-        params = {"code": code, "validate_only": validate_only}
+        params: Dict[str, Any] = {"code": code}
+        if validate_only:
+            params["validate_only"] = True
         if rollback_on_error:
             params["rollback_on_error"] = True
-        if parameters is not None:
-            params["parameters"] = parameters
         return rhino.send_command("execute_rhinocommon_csharp_code", params)
 
     except Exception as e:

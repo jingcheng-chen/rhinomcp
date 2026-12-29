@@ -195,8 +195,9 @@ MCP 服务器，而不是 `uvx rhinomcp` 这种本地 stdio 命令。如果你�
 
 ### 3. 启动 Rhino 桥接
 
-打开 Rhino 后，在命令行输入 **`mcpstart`**。这会启动 MCP 服务器要连接的 TCP 桥接（也可以在启动 Rhino 时加上 `/runscript="_mcpstart"`，或把 `_mcpstart` 放入你自己的 Rhino 启动宏）。
-（用 `mcpstop` 结束）。每个 Rhino 会话运行一次即可。
+打开 Rhino 后，在命令行输入 **`mcpstart`**。这会启动 MCP 服务器要连接的 TCP 桥接
+（用 `mcpstop` 结束）。每个 Rhino 会话运行一次即可。若要随 Rhino 一起启动，在 Windows 上用
+`/runscript="_mcpstart"` 参数启动 Rhino，在 macOS 上运行 `open -a "Rhino 8" --args -runscript=_mcpstart`。
 
 ### 保持更新
 
