@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "fillet_edges",
+  "description": "fillet_edges",
+  "type": "object",
+  "properties": {
+    "object_id": {
+      "type": "string"
+    },
+    "radius": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "edge_indices": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 1
+    },
+    "delete_sources": {
+      "type": "boolean",
+      "default": true
+    },
+    "name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "object_id",
+    "radius"
+  ],
+  "additionalProperties": false
+}

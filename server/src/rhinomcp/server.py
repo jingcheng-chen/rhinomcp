@@ -138,6 +138,7 @@ READONLY_RETRY_COMMANDS = {
     "get_object_attributes",
     "analyze_objects",
     "measure_objects",
+    "measure_geometry",
     "section_profile",
     "get_selected_objects_info",
     "get_document_summary",
@@ -237,6 +238,10 @@ COMMANDS_SINCE: Dict[str, str] = {
     "extrude_profile": "0.5.3",
     "array_linear": "0.5.3",
     "contour_curves": "0.5.3",
+    "cut_holes": "0.5.5",
+    "fillet_edges": "0.5.5",
+    "chamfer_edges": "0.5.5",
+    "measure_geometry": "0.5.5",
 }
 PLUGIN_UPDATE_ADVICE = (
     "Update rhinomcp in Rhino's Package Manager (Tools > Package Manager > "

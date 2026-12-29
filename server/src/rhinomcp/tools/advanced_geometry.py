@@ -30,6 +30,7 @@ def loft(
     name: Optional[str] = None,
     closed: bool = False,
     loft_type: int = 0,
+    cap_planar_ends: bool = False,
 ) -> Dict[str, Any]:
     """
     Create a loft surface through multiple curves.
@@ -40,6 +41,9 @@ def loft(
     - name: Optional name for the resulting surface
     - closed: If True, creates a closed loft (connects last curve back to first)
     - loft_type: Type of loft (0=Normal, 1=Loose, 2=Tight, 3=Straight, 4=Developable)
+    - cap_planar_ends: Cap the two planar ends with CapPlanarHoles to return a
+      closed solid (default False). Requires closed, compatible section curves;
+      every curve is validated before anything is added.
 
     Returns:
     - Dictionary with result_ids (list of created surface IDs) and message
@@ -59,6 +63,7 @@ def loft(
             "curve_ids": curve_ids,
             "closed": closed,
             "loft_type": loft_type,
+            "cap_planar_ends": cap_planar_ends,
         }
         if name:
             params["name"] = name
@@ -67,6 +72,8 @@ def loft(
         return {
             "success": True,
             "result_ids": result.get("result_ids", []),
+            "results": result.get("results", []),
+            "capped": result.get("capped", cap_planar_ends),
             "message": result.get("message", "Loft created successfully"),
         }
     except Exception as e:

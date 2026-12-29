@@ -4,6 +4,13 @@ Server and plugin share one version. Update them together: the server sends
 commands the matching plugin understands, and an older plugin silently ignores
 parameters it does not know.
 
+## 0.5.5 — unreleased
+
+- `loft` accepts `cap_planar_ends`; `cut_holes` adds planar through/counterbore
+  holes; `fillet_edges` / `chamfer_edges` finish Brep/Extrusion edges with
+  structured diagnostics; `measure_geometry` adds trim-aware distance, ray,
+  thickness and interference measurements with explicit bounds.
+
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 
 Fixes for calls that failed or hung. The two `all` selectors work again in a
