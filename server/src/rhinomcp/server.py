@@ -177,6 +177,7 @@ CAPABILITIES_COMMAND = "describe_capabilities"
 # through a list to the same key on each of its entries ("components.size").
 PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
     "sweep1": {"cap_planar_ends": ("0.4.0", False)},
+    "loft": {"cap_planar_ends": ("0.5.5", False)},
     "select_objects": {
         # An older plugin reads these as custom user-string attributes.
         "filters.ids": ("0.5.0", None),

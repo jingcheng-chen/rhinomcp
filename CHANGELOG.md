@@ -8,6 +8,10 @@ parameters it does not know.
 
 ### Plugin and server
 
+- `loft` takes `cap_planar_ends`, like `sweep1`: closed section curves become
+  a closed solid in one call. If a result cannot be made a valid solid the
+  command fails and adds nothing. A plugin older than 0.5.5 would ignore the
+  parameter, so the server refuses it there with update advice.
 - `execute_rhinocommon_csharp_code` takes `validate_only`, which compiles the
   script and reports its errors without running it, and `rollback_on_error`,
   which undoes a script's document changes when it throws. A script cannot be
