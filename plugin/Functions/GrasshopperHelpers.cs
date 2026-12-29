@@ -147,7 +147,7 @@ public partial class RhinoMCPFunctions
         int previewEnabledCount = doc?.Objects
             .OfType<IGH_PreviewObject>()
             .Count(o => !o.Hidden) ?? 0;
-        int rhinoObjectCount = RhinoDoc.ActiveDoc?.Objects.Count ?? 0;
+        int rhinoObjectCount = RhinoDoc.ActiveDoc is { } rhinoDoc ? CountActiveObjects(rhinoDoc) : 0;
         bool canvasOpen = canvas != null;
         bool activeCanvasDocument = doc != null && canvas?.Document == doc;
         bool previewSwitchedOff = doc?.PreviewMode == GH_PreviewMode.Disabled;

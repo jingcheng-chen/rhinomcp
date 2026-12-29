@@ -516,7 +516,7 @@ To add a command, the implementation must stay in sync across:
 
 ## Command Surface
 
-`contracts/protocol.json` defines 75 command types: 48 Rhino
+`contracts/protocol.json` defines 78 command types: 48 Rhino
 commands and 30 Grasshopper commands.
 
 ### Rhino Commands

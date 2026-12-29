@@ -64,7 +64,8 @@ parameters it does not know.
   back call restores the previews it changed.
 - `gh_set_preview_enabled` switches the preview of the whole definition off and
   on, for a heavy solve. The `visibility` block of the Grasshopper tools says
-  when it is off.
+  when it is off. Its `rhino_document_object_count` no longer includes deleted
+  objects that can still be undone.
 - `gh_get_parameter_value` and the output checks of `gh_mutate_graph` describe
   geometry well enough to accept it: bounding box and validity, volume and
   naked edges of a Brep, area of a surface, planarity and degree of a curve.
