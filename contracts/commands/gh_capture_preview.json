@@ -42,9 +42,7 @@
     },
     "targets": {
       "type": "array",
-      "items": {
-        "$ref": "#/$defs/selector"
-      },
+      "items": { "$ref": "#/$defs/selector" },
       "minItems": 1,
       "description": "Optional aliases, GUIDs, or nicknames to frame. Takes precedence over graph_id."
     },
@@ -70,28 +68,10 @@
       "default": 1.15,
       "description": "Multiplier used to add breathing room around the preview bounds."
     },
-    "save_to_path": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Absolute image path on the Rhino host. Parent directory must exist."
-    },
-    "overwrite": {
+    "isolate": {
       "type": "boolean",
       "default": false,
-      "description": "Allow replacing an existing image file."
-    },
-    "return_image": {
-      "type": "boolean",
-      "default": true,
-      "description": "Return inline image data; set false when only the saved file is needed."
-    },
-    "isolate_targets": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/selector"
-      },
-      "minItems": 1,
-      "description": "Temporarily isolate these preview-capable GH objects for this capture only; all Hidden states and PreviewMode are restored in finally."
+      "description": "Draw only the framed objects' previews in this capture. Needs graph_id or targets."
     }
   },
   "$defs": {

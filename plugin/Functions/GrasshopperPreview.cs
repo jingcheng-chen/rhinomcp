@@ -8,7 +8,6 @@ using Newtonsoft.Json.Linq;
 using Rhino;
 using Rhino.Display;
 using Rhino.Geometry;
-using Rhino.DocObjects;
 
 namespace RhinoMCPPlugin.Functions;
 
@@ -17,18 +16,38 @@ public partial class RhinoMCPFunctions
     [McpCommand("gh_capture_preview", ReadOnly = true)]
     public JObject GhCapturePreview(JObject parameters)
     {
-        var stopwatch = Stopwatch.StartNew();
         var rhinoDoc = RhinoDoc.ActiveDoc;
         if (rhinoDoc == null)
         {
             throw new InvalidOperationException("No active Rhino document. Please open or create a document.");
         }
 
+        // Framing the preview, and a standard view the document lacks, both
+        // change a viewport; like capture_viewport, leave the views as they were.
+        var savedViews = SaveViewStates(rhinoDoc);
+        try
+        {
+            return CaptureGrasshopperPreview(rhinoDoc, parameters);
+        }
+        finally
+        {
+            RestoreViewStates(savedViews);
+        }
+    }
+
+    private JObject CaptureGrasshopperPreview(RhinoDoc rhinoDoc, JObject parameters)
+    {
+        var stopwatch = Stopwatch.StartNew();
         bool openCanvas = OptionalBool(parameters, "open_canvas", true);
         bool recompute = OptionalBool(parameters, "recompute", true);
         var doc = GetActiveGrasshopperDocument(openCanvas: openCanvas, makeActive: true);
         string graphId = OptionalString(parameters, "graph_id");
         bool includeHidden = OptionalBool(parameters, "include_hidden", false);
+        bool isolate = OptionalBool(parameters, "isolate", false);
+        if (isolate && string.IsNullOrWhiteSpace(graphId) && !(parameters["targets"] is JArray { Count: > 0 }))
+            throw McpException.InvalidArgumentError(
+                "isolate needs graph_id or targets",
+                "Name the objects to draw alone in targets, or their graph in graph_id.");
 
         string viewportTarget = parameters["viewport"]?.ToString()?.ToLower() ?? "perspective";
         int width = Clamp(parameters["width"]?.ToObject<int?>() ?? 800, 100, 4096);
@@ -53,45 +72,9 @@ public partial class RhinoMCPFunctions
             solutionDurationMs = solutionStopwatch.ElapsedMilliseconds;
         }
 
-        var isolateIds = new List<Guid>();
-        var isolationSnapshot = new List<(IGH_PreviewObject Preview, bool Hidden)>();
-        GH_PreviewMode? savedPreviewMode = null;
-        int hiddenByIsolation = 0;
-        if (parameters["isolate_targets"] is JArray isolateArray && isolateArray.Count > 0)
-        {
-            var isolateTargets = ResolveGraphTargets(doc, null, isolateArray, "preview isolation target");
-            if (isolateTargets.Count == 0)
-                throw McpException.InvalidArgumentError("isolate_targets did not match any Grasshopper objects.", "Pass alias/nickname/GUID selectors for preview-capable objects.");
-            foreach (var target in isolateTargets)
-            {
-                if (target is not IGH_PreviewObject preview || !preview.IsPreviewCapable)
-                    throw McpException.InvalidArgumentError($"Object '{target.NickName}' is not preview-capable.", "Choose a component that renders preview geometry.");
-                isolateIds.Add(target.InstanceGuid);
-            }
-            var isolateSet = new HashSet<Guid>(isolateIds);
-            foreach (var preview in doc.Objects.OfType<IGH_PreviewObject>())
-            {
-                isolationSnapshot.Add((preview, preview.Hidden));
-            }
-            savedPreviewMode = doc.PreviewMode;
-            if (doc.PreviewMode == GH_PreviewMode.Disabled) doc.PreviewMode = GH_PreviewMode.Shaded;
-            foreach (var item in isolationSnapshot)
-            {
-                bool show = isolateSet.Contains(((IGH_DocumentObject)item.Preview).InstanceGuid);
-                if (item.Preview.Hidden == show)
-                {
-                    item.Preview.Hidden = !show;
-                    if (!show) hiddenByIsolation++;
-                }
-            }
-            RedrawGrasshopperCanvas();
-            RhinoApp.Wait();
-        }
-
-        var candidates = isolateIds.Count > 0
-            ? ResolveGraphTargets(doc, null, parameters["isolate_targets"], "preview isolation target")
-            : ResolveGrasshopperPreviewCandidates(doc, graphId, parameters["targets"]);
+        var candidates = ResolveGrasshopperPreviewCandidates(doc, graphId, parameters["targets"]);
         var capturedObjects = new JArray();
+        var capturedPreviews = new HashSet<IGH_PreviewObject>();
         int hiddenSkipped = 0;
         int incapableSkipped = 0;
         int invalidBoundsSkipped = 0;
@@ -133,6 +116,7 @@ public partial class RhinoMCPFunctions
                 bounds.Union(clippingBox);
             }
 
+            capturedPreviews.Add(previewObject);
             capturedObjects.Add(new JObject
             {
                 ["instance_id"] = obj.InstanceGuid.ToString(),
@@ -152,16 +136,20 @@ public partial class RhinoMCPFunctions
                 "Check that the definition solved, preview is enabled, and graph_id/targets select preview-capable geometry.");
         }
 
-        using var savedProjection = new ViewportInfo(targetView.ActiveViewport);
-        try
-        {
-            var paddedBounds = PadBoundingBox(bounds, paddingFactor);
-            targetView.ActiveViewport.ZoomBoundingBox(paddedBounds);
-            rhinoDoc.Views.Redraw();
-            RedrawGrasshopperCanvas();
+        // Finish queued redraws before framing; on Mac one that runs later
+        // would change the camera after it was restored.
+        rhinoDoc.Views.Redraw();
+        RedrawGrasshopperCanvas();
+        RhinoApp.Wait();
 
-            string mimeType = "image/png";
-            string base64Data = CaptureViewToPngBase64(
+        var paddedBounds = PadBoundingBox(bounds, paddingFactor);
+        // Fitted to the picture's proportions; ZoomBoundingBox fits the window's.
+        FitCaptureProjection(targetView.ActiveViewport, width, height, fitted => DollyToBox(fitted, paddedBounds, 1.0));
+
+        string base64Data;
+        using (new TemporaryPreviewState(doc, isolate ? capturedPreviews : null))
+        {
+            base64Data = CaptureViewToPngBase64(
                 targetView,
                 width,
                 height,
@@ -169,59 +157,70 @@ public partial class RhinoMCPFunctions
                 showAxes,
                 showCplaneAxes,
                 "gh_capture_preview");
-
-            stopwatch.Stop();
-            var result = new JObject
-            {
-                ["image_data"] = base64Data,
-                ["mime_type"] = mimeType,
-                ["width"] = width,
-                ["height"] = height,
-                ["viewport_name"] = targetView.ActiveViewport.Name ?? viewportTarget,
-                ["viewport_target"] = viewportTarget,
-                ["show_grid"] = showGrid,
-                ["show_axes"] = showAxes,
-                ["show_cplane_axes"] = showCplaneAxes,
-                ["graph_id"] = graphId,
-                ["target_count"] = (parameters["targets"] as JArray)?.Count ?? 0,
-                ["candidate_count"] = candidates.Count,
-                ["captured_preview_object_count"] = capturedObjects.Count,
-                ["hidden_skipped_count"] = hiddenSkipped,
-                ["preview_incapable_skipped_count"] = incapableSkipped,
-                ["invalid_bounds_skipped_count"] = invalidBoundsSkipped,
-                ["bounds"] = BoundingBoxToJson(bounds),
-                ["padded_bounds"] = BoundingBoxToJson(paddedBounds),
-                ["padding_factor"] = paddingFactor,
-                ["recomputed"] = recompute,
-                ["solution_duration_ms"] = solutionDurationMs,
-                ["duration_ms"] = stopwatch.ElapsedMilliseconds,
-                ["preview_objects"] = capturedObjects,
-                ["visibility"] = GrasshopperVisibilityState(doc),
-                ["viewport_restored"] = true,
-                ["isolated_preview_ids"] = new JArray(isolateIds.Select(id => id.ToString())),
-                ["isolated_preview_count"] = isolateIds.Count,
-                ["hidden_by_capture_count"] = hiddenByIsolation,
-                ["restored"] = true
-            };
-            FinalizeCaptureImage(parameters, result, base64Data, mimeType);
-            return result;
         }
-        finally
+
+        stopwatch.Stop();
+        return new JObject
         {
-            targetView.ActiveViewport.SetViewProjection(savedProjection, false);
-            if (isolationSnapshot.Count > 0)
+            ["image_data"] = base64Data,
+            ["mime_type"] = "image/png",
+            ["width"] = width,
+            ["height"] = height,
+            ["viewport_name"] = targetView.ActiveViewport.Name ?? viewportTarget,
+            ["viewport_target"] = viewportTarget,
+            ["show_grid"] = showGrid,
+            ["show_axes"] = showAxes,
+            ["show_cplane_axes"] = showCplaneAxes,
+            ["graph_id"] = graphId,
+            ["target_count"] = (parameters["targets"] as JArray)?.Count ?? 0,
+            ["candidate_count"] = candidates.Count,
+            ["captured_preview_object_count"] = capturedObjects.Count,
+            ["hidden_skipped_count"] = hiddenSkipped,
+            ["preview_incapable_skipped_count"] = incapableSkipped,
+            ["invalid_bounds_skipped_count"] = invalidBoundsSkipped,
+            ["bounds"] = BoundingBoxToJson(bounds),
+            ["padded_bounds"] = BoundingBoxToJson(paddedBounds),
+            ["padding_factor"] = paddingFactor,
+            ["recomputed"] = recompute,
+            ["solution_duration_ms"] = solutionDurationMs,
+            ["duration_ms"] = stopwatch.ElapsedMilliseconds,
+            ["preview_objects"] = capturedObjects,
+            ["visibility"] = GrasshopperVisibilityState(doc)
+        };
+    }
+
+    /// <summary>
+    /// Draws the document's previews for one capture even when its preview is
+    /// switched off, and with isolated given, those objects and no others.
+    /// Dispose puts every flag back.
+    /// </summary>
+    private sealed class TemporaryPreviewState : IDisposable
+    {
+        private readonly GH_Document _doc;
+        private readonly GH_PreviewMode _mode;
+        private readonly List<IGH_PreviewObject> _changed = new List<IGH_PreviewObject>();
+
+        public TemporaryPreviewState(GH_Document doc, HashSet<IGH_PreviewObject> isolated)
+        {
+            _doc = doc;
+            _mode = doc.PreviewMode;
+            if (_mode == GH_PreviewMode.Disabled) doc.PreviewMode = GH_PreviewMode.Shaded;
+            if (isolated == null) return;
+            foreach (var preview in doc.Objects.OfType<IGH_PreviewObject>())
             {
-                foreach (var item in isolationSnapshot)
-                {
-                    item.Preview.Hidden = item.Hidden;
-                }
-                if (savedPreviewMode.HasValue) doc.PreviewMode = savedPreviewMode.Value;
-                RedrawGrasshopperCanvas();
-                RhinoApp.Wait();
+                if (preview.Hidden != isolated.Contains(preview)) continue;
+                preview.Hidden = !preview.Hidden;
+                _changed.Add(preview);
             }
-            rhinoDoc.Views.Redraw();
+        }
+
+        public void Dispose()
+        {
+            foreach (var preview in _changed) preview.Hidden = !preview.Hidden;
+            if (_doc.PreviewMode != _mode) _doc.PreviewMode = _mode;
         }
     }
+
     private static List<IGH_DocumentObject> ResolveGrasshopperPreviewCandidates(
         GH_Document doc,
         string graphId,

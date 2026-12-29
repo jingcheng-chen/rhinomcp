@@ -1,8 +1,7 @@
 """Grasshopper live preview capture tools."""
 
 import base64
-import json
-from mcp.types import TextContent, ToolAnnotations
+from mcp.types import ToolAnnotations
 from typing import Any, Dict, List, Optional
 
 from mcp.server.mcpserver import Context, Image
@@ -34,16 +33,15 @@ def gh_capture_preview(
     recompute: bool = True,
     open_canvas: bool = True,
     padding_factor: float = 1.15,
-    save_to_path: Optional[str] = None,
-    overwrite: bool = False,
-    return_image: bool = True,
-    isolate_targets: Optional[List[str]] = None,
-):
+    isolate: bool = False,
+) -> Image:
     """Capture live Grasshopper preview in a Rhino viewport without baking.
 
     The plugin computes preview bounds from visible IGH_PreviewObject
     ClippingBox values, optionally filtered by graph_id or aliases/GUIDs in
-    targets, zooms the Rhino viewport to those bounds, and returns a PNG image.
+    targets, frames those bounds, and returns a PNG image. isolate=True draws
+    only the framed objects and needs graph_id or targets. The viewport and
+    the preview settings are left as they were.
     """
     params: Dict[str, Any] = {
         "viewport": viewport,
@@ -61,17 +59,11 @@ def gh_capture_preview(
         params["graph_id"] = graph_id
     if targets is not None:
         params["targets"] = targets
-
-    if isolate_targets is not None:
-        params["isolate_targets"] = isolate_targets
-    if save_to_path is not None:
-        params["save_to_path"] = save_to_path
-    if overwrite:
-        params["overwrite"] = True
-    if not return_image:
-        params["return_image"] = False
+    if isolate:
+        params["isolate"] = True
 
     result = send_grasshopper_command("gh_capture_preview", params)
+    image_data = base64.b64decode(result["image_data"])
     logger.info(
         "Captured Grasshopper preview '%s' (%sx%s, %s preview objects)",
         result.get("viewport_name", viewport),
@@ -79,24 +71,4 @@ def gh_capture_preview(
         result.get("height", height),
         result.get("captured_preview_object_count", "?"),
     )
-    image_payload = None
-    if result.get("return_image", True) and result.get("image_data"):
-        image_payload = Image(data=base64.b64decode(result["image_data"]), format="png")
-    # Preserve the historical single-Image return for the common no-save call.
-    if save_to_path is None and return_image and image_payload is not None:
-        return image_payload
-    metadata = {
-        key: result.get(key)
-        for key in (
-            "width", "height", "viewport_name", "captured_preview_object_count",
-            "saved", "saved_path", "overwritten", "file_size_bytes", "image_sha256",
-            "viewport_restored", "return_image",
-            "isolated_preview_ids", "isolated_preview_count", "hidden_by_capture_count", "restored",
-        )
-        if key in result
-    }
-    response = []
-    if image_payload is not None:
-        response.append(image_payload)
-    response.append(TextContent(type="text", text=json.dumps(metadata, indent=2)))
-    return response
+    return Image(data=image_data, format="png")

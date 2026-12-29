@@ -54,31 +54,6 @@ public partial class RhinoMCPFunctions
             }
             catch (Exception e) when (e is UnauthorizedAccessException || e is IOException)
             {
-                int hr = e.HResult & 0xFFFF;
-                bool sharingViolation = e is IOException && (hr == 32 || hr == 33);
-                bool permission = e is UnauthorizedAccessException || hr == 5;
-                if (overwrite && sharingViolation && FileLockProbe.TryFindBlockingProcesses(destination, out var holders))
-                {
-                    string who = string.Join(", ", holders.ConvertAll(p => $"{p.Name} (PID {p.Pid})"));
-                    throw new McpException(
-                        "destination_locked",
-                        $"Could not replace '{destination}' because another process holds it: {who}. The existing file was left unchanged.",
-                        $"Ask the user to close {who}, then retry overwrite=true; or choose another path. Do not kill processes automatically.");
-                }
-                if (overwrite && sharingViolation)
-                {
-                    throw new McpException(
-                        "destination_locked",
-                        $"Could not replace '{destination}' because another program has it open. The existing file was left unchanged. Blocking process could not be identified.",
-                        "Ask the user to close the program holding the file, then retry overwrite=true, or choose another path.");
-                }
-                if (permission)
-                {
-                    throw new McpException(
-                        "permission_denied",
-                        $"Permission denied writing '{destination}' on the Rhino host: {e.Message}",
-                        "Check the file/folder permissions or read-only attribute, or choose another path.");
-                }
                 throw new McpException(
                     McpException.RhinoError,
                     $"Could not write '{destination}' on the Rhino host: {e.Message}",

@@ -5,7 +5,6 @@ using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 using Rhino;
 using Rhino.Geometry;
-using Rhino.DocObjects;
 
 namespace RhinoMCPPlugin.Functions;
 
@@ -23,14 +22,10 @@ public partial class RhinoMCPFunctions
         var doc = RhinoDoc.ActiveDoc;
 
         // Same enumeration as get_document_summary, so counts agree.
-        bool includeHidden = parameters["include_hidden"]?.ToObject<bool>() ?? false;
-        var allObjects = AllObjects(doc);
-        var visibleObjects = allObjects.Where(o => !IsEffectivelyHidden(doc, o)).ToList();
-        var objects = includeHidden ? allObjects : visibleObjects;
         var typeCounts = new Dictionary<string, int>();
         BoundingBox sceneBbox = BoundingBox.Empty;
         int objectCount = 0;
-        foreach (var obj in objects)
+        foreach (var obj in doc.Objects)
         {
             objectCount++;
             string objType = GetNormalizedType(obj);
@@ -57,9 +52,7 @@ public partial class RhinoMCPFunctions
             ["current_layer"] = doc.Layers.CurrentLayer.FullPath,
             ["layer_count"] = doc.Layers.ActiveCount,
             ["object_count"] = objectCount,
-            ["include_hidden"] = includeHidden,
-            ["visible_object_count"] = visibleObjects.Count,
-            ["hidden_object_count"] = allObjects.Count - visibleObjects.Count,
+            ["hidden_object_count"] = CountHiddenObjects(doc),
             ["objects_by_type"] = objectsByType,
             ["selection_count"] = selected.Count,
             ["selected_ids"] = selectedIds,

@@ -15,7 +15,7 @@ from rhinomcp.server import get_rhino_connection, mcp
         open_world_hint=False,
     ),
 )
-def get_context(ctx: Context, include_hidden: bool = False) -> Dict[str, Any]:
+def get_context(ctx: Context) -> Dict[str, Any]:
     """
     Get a bounded snapshot of where you stand in Rhino. Call this first.
 
@@ -34,4 +34,4 @@ def get_context(ctx: Context, include_hidden: bool = False) -> Dict[str, Any]:
     Reading the context changes nothing. For the layer hierarchy and
     per-layer counts use get_document_summary; for objects use get_objects.
     """
-    return get_rhino_connection().send_command("get_context", {"include_hidden": True} if include_hidden else {})
+    return get_rhino_connection().send_command("get_context")

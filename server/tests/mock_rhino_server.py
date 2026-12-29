@@ -699,6 +699,9 @@ class MockRhinoServer:
             "truncated": False,
         }
 
+    def _hidden_object_count(self) -> int:
+        return sum(1 for o in self.objects.values() if not o.get("visible", True))
+
     def _get_document_summary(self, params: Dict) -> Dict:
         """Return document summary."""
         # Count objects by type
@@ -712,7 +715,8 @@ class MockRhinoServer:
 
         return {
             "meta_data": {"name": "mock.3dm", "units": "Millimeters", "tolerance": 0.001},
-            "object_count": len(self.objects),
+            "object_count": len(self.objects) - self._hidden_object_count(),
+            "hidden_object_count": self._hidden_object_count(),
             "objects_by_type": type_counts,
             "objects_by_layer": layer_counts,
             "objects_by_layer_path": dict(layer_counts),
@@ -884,7 +888,8 @@ class MockRhinoServer:
             "angle_tolerance": 1.0,
             "current_layer": self.current_layer,
             "layer_count": len(self.layers),
-            "object_count": len(self.objects),
+            "object_count": len(self.objects) - self._hidden_object_count(),
+            "hidden_object_count": self._hidden_object_count(),
             "objects_by_type": dict(top_types),
             "selection_count": len(selected),
             "selected_ids": selected[:20],
@@ -1332,6 +1337,15 @@ class MockRhinoServer:
         if params.get("new_color"):
             color = params["new_color"]
             obj["color"] = {"r": color[0], "g": color[1], "b": color[2]}
+        if params.get("visible") is not None:
+            if obj.get("locked") and not params["visible"]:
+                raise MockRhinoError(
+                    "invalid_argument",
+                    f"Object '{obj_id}' is locked, and Rhino cannot hide a locked object",
+                    "Call update_object_attributes with locked=false and "
+                    "visible=false instead.",
+                )
+            obj["visible"] = params["visible"]
 
         self.objects[obj_id] = obj
         return obj
@@ -1900,7 +1914,8 @@ class MockRhinoServer:
                     "Use one of the available display modes: "
                     + ", ".join(self.DISPLAY_MODES) + ".")
             params["display_mode"] = match
-        for object_id in params.get("frame_object_ids") or []:
+        for object_id in [*(params.get("isolate_object_ids") or []),
+                          *(params.get("frame_object_ids") or [])]:
             if object_id not in self.objects:
                 raise MockRhinoError("not_found", f"Object not found: {object_id}",
                                      self.OBJECT_NOT_FOUND_GUIDANCE)
@@ -1942,7 +1957,9 @@ class MockRhinoServer:
                       zip(viewport["camera_location"], viewport["camera_target"])]
             viewport["camera_target"] = center
             viewport["camera_location"] = [c + o for c, o in zip(center, offset)]
-        visible = sum(1 for o in self.objects.values() if o.get("visible", True))
+        isolated = params.get("isolate_object_ids")
+        visible = sum(1 for i, o in self.objects.items()
+                      if o.get("visible", True) and (isolated is None or i in isolated))
         return {
             "image_data": image_b64,
             "mime_type": f"image/{image_format}",

@@ -96,28 +96,13 @@
       "default": "png",
       "description": "Image encoding; jpeg is smaller"
     },
-    "save_to_path": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Absolute image path on the Rhino host. Parent directory must exist."
-    },
-    "overwrite": {
-      "type": "boolean",
-      "default": false,
-      "description": "Allow replacing an existing image file."
-    },
-    "return_image": {
-      "type": "boolean",
-      "default": true,
-      "description": "Return inline image data; set false when only the saved file is needed."
-    },
     "isolate_object_ids": {
       "type": "array",
       "items": {
         "$ref": "../common/definitions.json#/$defs/guid"
       },
       "minItems": 1,
-      "description": "Temporarily hide everything except these visible objects during the capture; restored afterward."
+      "description": "Draw only these objects in this capture. The document does not change"
     }
   },
   "additionalProperties": false

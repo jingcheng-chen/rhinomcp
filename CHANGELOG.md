@@ -6,16 +6,28 @@ parameters it does not know.
 
 ## 0.5.5 — unreleased
 
-- `get_context` / `get_document_summary` / `analyze_objects` support
-  `include_hidden` and report visibility evidence; hidden analysis targets return
-  `hidden_target` unless included. `modify_object` applies `visible`/layer moves
-  reliably.
-- `capture_viewport` supports atomic `save_to_path`/`return_image` and
-  `isolate_object_ids`; `gh_capture_preview` saves images, restores the camera
-  and supports `isolate_targets` with preview state restoration.
-- `save_document_copy` classifies `destination_locked`/`permission_denied` and
-  probes blocking processes with Windows Restart Manager; lightweight
-  `get_objects` responses include material/color.
+### Plugin and server
+
+- `capture_viewport` takes `isolate_object_ids`: only those objects are drawn,
+  for a part that others cover. Nothing in the document changes: no undo
+  step, no selection change, no modified flag. `visible_object_count` then
+  counts the isolated objects in the picture.
+- `gh_capture_preview` takes `isolate`, which draws only the objects named by
+  `graph_id` or `targets`. The capture now leaves the viewport as it was, and
+  it shows the preview even when the user has switched it off in Grasshopper.
+- `capture_viewport` with `frame_object_ids` or `frame_bbox` now shows what it
+  was told to frame. Away from the origin it aimed beside the object, often
+  far enough to miss it. `gh_capture_preview` fits the preview to the
+  picture's proportions, where a preview wider than the picture was cut off.
+- `visible_object_count` in `capture_viewport` counts for the camera of the
+  picture. It used to answer for the view on screen, so a capture with
+  `zoom_to_fit` or its own camera could report 1 with every object in sight.
+- `modify_object` and `modify_objects` apply `visible`. It was in the schema
+  and did nothing. Hiding a locked object is refused, since Rhino cannot do
+  it, and the error says how to unlock it.
+- `get_context` and `get_document_summary` report `hidden_object_count`:
+  objects that are hidden or on a hidden layer, which `object_count` and the
+  bounding box leave out.
 
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 

@@ -1058,6 +1058,84 @@ public partial class RhinoMCPFunctions
             results["capture_viewport_readonly"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
         }
 
+        // Framing and isolation, away from the origin: a box handed to
+        // DollyExtents in world instead of camera coordinates only goes wrong there.
+        try
+        {
+            var near = new BoundingBox(new Point3d(1000, 500, 200), new Point3d(1010, 510, 210));
+            var framedId = doc.Objects.AddBrep(near.ToBrep());
+            var coverId = doc.Objects.AddBrep(new BoundingBox(new Point3d(990, 490, 215), new Point3d(1020, 520, 217)).ToBrep());
+            uint undoBefore = doc.NextUndoRecordSerialNumber;
+            try
+            {
+                foreach (var view in new[] { "perspective", "top", "back" })
+                {
+                    var framed = CaptureViewport(new JObject
+                    {
+                        ["viewport"] = view, ["width"] = 300, ["height"] = 200,
+                        ["frame_object_ids"] = new JArray { framedId.ToString() },
+                        ["isolate_object_ids"] = new JArray { framedId.ToString() }
+                    });
+                    if (framed["visible_object_count"]?.ToObject<int>() != 1)
+                        throw new Exception($"{view}: the framed object is outside its own picture");
+                    var eye = framed["camera_location"].ToObject<double[]>();
+                    var aim = framed["camera_target"].ToObject<double[]>();
+                    var sight = new Line(new Point3d(eye[0], eye[1], eye[2]), new Point3d(aim[0], aim[1], aim[2]));
+                    double miss = sight.DistanceTo(near.Center, false);
+                    if (miss > 2)
+                        throw new Exception($"{view}: the camera looks {miss:F1} beside the framed object");
+                }
+                var both = CaptureViewport(new JObject
+                {
+                    ["viewport"] = "perspective", ["width"] = 300, ["height"] = 200,
+                    ["frame_object_ids"] = new JArray { framedId.ToString(), coverId.ToString() }
+                });
+                if (both["visible_object_count"]?.ToObject<int>() < 2)
+                    throw new Exception("both framed objects should count as visible");
+                if (doc.NextUndoRecordSerialNumber != undoBefore)
+                    throw new Exception("isolating objects recorded an undo step");
+            }
+            finally
+            {
+                doc.Objects.Delete(framedId, true);
+                doc.Objects.Delete(coverId, true);
+            }
+            results["capture_framing_and_isolation"] = new JObject { ["status"] = "pass" };
+            VisualUpdate("capture_viewport frames and isolates objects away from the origin");
+        }
+        catch (Exception e)
+        {
+            results["capture_framing_and_isolation"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+        }
+
+        // modify_object applies visible, and refuses to hide a locked object.
+        try
+        {
+            var id = doc.Objects.AddPoint(new Point3d(906, 906, 906));
+            int hiddenBefore = CountHiddenObjects(doc);
+            ModifyObject(new JObject { ["id"] = id.ToString(), ["new_name"] = "Hide me", ["visible"] = false });
+            var hidden = doc.Objects.FindId(id);
+            if (!hidden.IsHidden || hidden.Name != "Hide me" || CountHiddenObjects(doc) != hiddenBefore + 1)
+                throw new Exception("visible=false did not hide the object, or lost the rename");
+            ModifyObject(new JObject { ["id"] = id.ToString(), ["visible"] = true });
+            if (doc.Objects.FindId(id).IsHidden)
+                throw new Exception("visible=true did not show the object");
+            doc.Objects.Lock(id, true);
+            bool refused = false;
+            try { ModifyObject(new JObject { ["id"] = id.ToString(), ["visible"] = false }); }
+            catch (McpException e) when (e.Code == McpException.InvalidArgument) { refused = true; }
+            doc.Objects.Unlock(id, true);
+            doc.Objects.Delete(id, true);
+            if (!refused)
+                throw new Exception("hiding a locked object was not refused");
+            results["modify_object_visible"] = new JObject { ["status"] = "pass" };
+            VisualUpdate("modify_object hides and shows objects");
+        }
+        catch (Exception e)
+        {
+            results["modify_object_visible"] = new JObject { ["status"] = "fail", ["error"] = e.Message };
+        }
+
         // Test 25: change-delta helpers (Scene Perception Layer). The dispatch
         // path that attaches _delta is private to RhinoMCPServer, so assert the
         // public helpers directly: BuildDelta as a pure set diff, and a real

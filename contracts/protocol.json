@@ -132,7 +132,7 @@
         },
         "code": {
           "type": "string",
-          "enum": ["invalid_argument", "not_found", "unsupported", "rhino_error", "timeout", "internal", "destination_locked", "permission_denied"],
+          "enum": ["invalid_argument", "not_found", "unsupported", "rhino_error", "timeout", "internal"],
           "description": "Optional machine-readable failure class. Errors without a code remain valid."
         },
         "guidance": {
