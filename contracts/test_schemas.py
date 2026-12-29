@@ -292,6 +292,7 @@ def test_new_commands():
         ("commands/extrude_curve.json", {"curve_id": GUID, "direction": [0, 0, 10]}),
         ("commands/create_planar_region.json", {"outer_curve_id": GUID, "inner_curve_ids": []}),
         ("commands/loft.json", {"curve_ids": [GUID, GUID]}),
+        ("commands/loft.json", {"curve_ids": [GUID, GUID], "cap_planar_ends": True}),
         ("commands/modify_objects.json", {"objects": [{"id": GUID, "new_name": "X"}]}),
         ("commands/offset_curve.json", {"curve_id": GUID, "distance": 1.5}),
         ("commands/pipe.json", {"curve_id": GUID, "radius": 0.5}),

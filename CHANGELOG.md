@@ -4,6 +4,15 @@ Server and plugin share one version. Update them together: the server sends
 commands the matching plugin understands, and an older plugin silently ignores
 parameters it does not know.
 
+## 0.5.5 — unreleased
+
+### Plugin and server
+
+- `loft` takes `cap_planar_ends`, like `sweep1`: closed section curves become
+  a closed solid in one call. If a result cannot be made a valid solid the
+  command fails and adds nothing. A plugin older than 0.5.5 would ignore the
+  parameter, so the server refuses it there with update advice.
+
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 
 Fixes for calls that failed or hung. The two `all` selectors work again in a
