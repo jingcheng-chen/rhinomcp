@@ -1,48 +1,31 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gh_bake.json",
   "title": "gh_bake",
-  "description": "Bake one solved Grasshopper output (single value, list or data tree) into the active Rhino document as one undo step.",
+  "description": "Add what one Grasshopper output holds to the Rhino document, as one undo step.",
   "type": "object",
   "properties": {
     "instance_id": {
       "type": "string",
       "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
     },
-    "output_name": {
-      "type": "string",
-      "minLength": 1
-    },
-    "output_index": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 0
-    },
-    "layer": {
-      "type": "string",
-      "minLength": 1
-    },
-    "name": {
-      "type": "string",
-      "minLength": 1
-    },
+    "nickname": { "type": "string", "minLength": 1 },
+    "output_index": { "type": "integer", "minimum": 0, "default": 0, "description": "Output parameter index used when output_name is not given." },
+    "output_name": { "type": "string", "minLength": 1, "description": "Output parameter name or nickname; when given it takes precedence and output_index is not sent." },
+    "layer": { "type": "string", "minLength": 1, "description": "Name or full path of an existing layer." },
+    "name": { "type": "string", "minLength": 1, "description": "Object name; the component's nickname when not given. With several items the tree path and index are appended." },
     "color": {
       "type": "array",
-      "items": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 255
-      },
+      "items": { "type": "integer", "minimum": 0, "maximum": 255 },
       "minItems": 3,
-      "maxItems": 3
-    },
-    "recompute": {
-      "type": "boolean",
-      "default": false
+      "maxItems": 3,
+      "description": "Object color [r, g, b]; the layer's color when not given."
     }
   },
-  "required": [
-    "instance_id",
-    "layer"
+  "required": ["layer"],
+  "oneOf": [
+    { "required": ["instance_id"] },
+    { "required": ["nickname"] }
   ],
   "additionalProperties": false
 }

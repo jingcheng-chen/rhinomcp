@@ -1,21 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gh_save_document.json",
   "title": "gh_save_document",
-  "description": "Save the active Grasshopper definition to a staged, read-back verified .gh file without changing the active document path or modified state.",
+  "description": "Save a copy of the active Grasshopper definition to a .gh file and verify it. The open definition keeps its path and modified flag.",
   "type": "object",
   "properties": {
     "path": {
       "type": "string",
-      "minLength": 1,
-      "description": "Absolute .gh path on the Rhino host."
+      "pattern": "\\.[gG][hH]$",
+      "description": "Absolute path on the machine Rhino runs on, ending in .gh. Its folder must exist. A leading ~ is not expanded."
     },
-    "overwrite": {
-      "type": "boolean",
-      "default": false
-    }
+    "overwrite": { "type": "boolean", "default": false, "description": "Replace an existing file at path." }
   },
-  "required": [
-    "path"
-  ],
+  "required": ["path"],
   "additionalProperties": false
 }

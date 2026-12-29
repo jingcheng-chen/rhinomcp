@@ -76,9 +76,9 @@ def gh_get_canvas_state(
 
 
 @mcp.tool(
-    title="Save Grasshopper document",
+    title="Save Grasshopper definition copy",
     annotations=ToolAnnotations(
-        title="Save Grasshopper document",
+        title="Save Grasshopper definition copy",
         read_only_hint=False,
         destructive_hint=True,
         open_world_hint=False,
@@ -89,12 +89,14 @@ def gh_save_document(
     path: str,
     overwrite: bool = False,
 ) -> Dict[str, Any]:
-    """Save the active Grasshopper definition to a .gh file without changing it.
+    """Save a copy of the active Grasshopper definition to a .gh file and verify it.
 
-    path must be an absolute path on the Rhino host ending in .gh; its parent
-    directory must exist. The plugin writes a staging file, reopens it to verify
-    the object set matches, then atomically publishes it. Existing files need
-    overwrite=true. This is a side-by-side export: it does not move the active
-    document path or clear its modified flag, and it creates no Rhino undo step.
+    path is an absolute path on the machine Rhino runs on, in a folder that
+    exists. An existing file is kept and the call refused, unless overwrite is
+    true. This is "save a copy": the open definition keeps its own path and its
+    unsaved changes. Returns path, overwritten, file_size_bytes and object_count.
     """
-    return send_grasshopper_command("gh_save_document", {"path": path, "overwrite": overwrite})
+    params: Dict[str, Any] = {"path": path}
+    if overwrite:
+        params["overwrite"] = True
+    return send_grasshopper_command("gh_save_document", params)

@@ -1,6 +1,7 @@
-"""Bake solved Grasshopper outputs into the active Rhino document."""
+"""Bake Grasshopper outputs into the Rhino document."""
 
 from typing import Any, Dict, List, Optional
+
 from mcp.server.mcpserver import Context
 from mcp.types import ToolAnnotations
 
@@ -19,32 +20,40 @@ from rhinomcp.tools._grasshopper_common import send_grasshopper_command
 )
 def gh_bake(
     ctx: Context,
-    instance_id: str,
     layer: str,
-    output_name: Optional[str] = None,
+    instance_id: Optional[str] = None,
+    nickname: Optional[str] = None,
     output_index: int = 0,
+    output_name: Optional[str] = None,
     name: Optional[str] = None,
     color: Optional[List[int]] = None,
-    recompute: bool = False,
 ) -> Dict[str, Any]:
-    """Bake one solved Grasshopper output (single value, list or data tree) to Rhino.
+    """Add what one Grasshopper output holds to the Rhino document, as one undo step.
 
-    Select the component by instance_id and the output by output_name (preferred)
-    or output_index. layer must be an existing layer name or full path; create it
-    with create_layer first. The call defaults to no recompute; if the output has
-    no data, run gh_run_solution or pass recompute=true. All output items are
-    validated before anything is added; on failure the call removes its own
-    partial additions. Returns bake_id, created_ids, baked_count and source info.
-    This is one undo step in Rhino and writes provenance user strings on objects.
+    Select the component by instance_id or nickname, and its output by
+    output_name or else output_index (default 0). Every item of the data tree
+    becomes an object, and a group becomes its members. Null and invalid items
+    are skipped and counted. Baked
+    objects are copies: they do not follow later changes to the definition, and
+    baking again adds them again.
+
+    - layer: name or full path of an existing layer.
+    - name: object name, by default the component's nickname. With more than one
+      item the tree path and index are appended, for example "Rib {0;2}[5]".
+    - color: optional [r, g, b]; by default objects take the layer's color.
+
+    Returns bake_id, baked_count, skipped_count and created_ids (at most 200).
+    select_objects with {"rhinomcp.gh.bake_id": [bake_id]} selects all of them.
     """
-    params: Dict[str, Any] = {
-        "instance_id": instance_id,
-        "layer": layer,
-        "output_index": output_index,
-        "recompute": recompute,
-    }
+    params: Dict[str, Any] = {"layer": layer}
+    if instance_id:
+        params["instance_id"] = instance_id
+    if nickname:
+        params["nickname"] = nickname
     if output_name:
         params["output_name"] = output_name
+    else:
+        params["output_index"] = output_index
     if name:
         params["name"] = name
     if color is not None:

@@ -3,261 +3,226 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using GH_IO.Serialization;
 using Grasshopper.Kernel;
 using Grasshopper.Kernel.Data;
-using Grasshopper.Kernel.Special;
 using Grasshopper.Kernel.Types;
 using Newtonsoft.Json.Linq;
 using Rhino;
 using Rhino.DocObjects;
-using Rhino.Geometry;
 
 namespace RhinoMCPPlugin.Functions;
 
 public partial class RhinoMCPFunctions
 {
+    /// <summary>How many created ids gh_bake lists; its bake_id selects all of them.</summary>
+    public const int BakeIdCap = 200;
+
+    /// <summary>Attribute user string that every object of one gh_bake call shares.</summary>
+    public const string BakeIdKey = "rhinomcp.gh.bake_id";
+
+    // Write a .gh copy of the active definition, published only after the written
+    // file reads back, like save_document_copy. ReadOnly: the Rhino document is
+    // not touched, and the definition keeps its own path and modified flag.
     [McpCommand("gh_save_document", ReadOnly = true)]
     public JObject GhSaveDocument(JObject parameters)
     {
-        string savePath = OptionalString(parameters, "path");
-        if (string.IsNullOrWhiteSpace(savePath))
-            throw McpException.InvalidArgumentError("path is required.", "Pass an absolute .gh path on the Rhino host.");
-        var doc = GetActiveGrasshopperDocument();
+        string destination = ResolveSaveDestination(parameters, "gh_save_document", ".gh", "Grasshopper's binary format");
         bool overwrite = OptionalBool(parameters, "overwrite", false);
-        string trimmed = savePath.Trim();
-        if (trimmed.StartsWith("~", StringComparison.Ordinal) || !Path.IsPathRooted(trimmed))
-            throw McpException.InvalidArgumentError("path must be absolute and cannot start with ~.", "Pass a full path such as C:\\temp\\graph.gh.");
-        string fullPath = Path.GetFullPath(trimmed);
-        if (!fullPath.EndsWith(".gh", StringComparison.OrdinalIgnoreCase))
-            throw McpException.InvalidArgumentError("path must end in .gh.", "Use a .gh extension for Grasshopper definitions.");
-        string dir = Path.GetDirectoryName(fullPath);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
-            throw new McpException(McpException.NotFound, $"Target directory does not exist: '{dir}'.", "Create the directory first or choose an existing folder.");
-        if (File.Exists(fullPath) && !overwrite)
-            throw McpException.InvalidArgumentError($"File already exists: '{fullPath}'.", "Pass overwrite=true or choose a new path.");
+        if (File.Exists(destination) && !overwrite)
+            throw SaveCopyDestinationExists(destination);
 
-        string beforePath = doc.FilePath;
-        bool beforeModified = doc.IsModified;
-        int objectCount = doc.Objects.Count;
-        int componentCount = doc.Objects.OfType<IGH_Component>().Count();
-        int groupCount = doc.Objects.OfType<GH_Group>().Count();
-        var guids = new HashSet<Guid>(doc.Objects.Select(o => o.InstanceGuid));
-        bool existed = File.Exists(fullPath);
-        string staging = Path.Combine(dir, "." + Path.GetFileNameWithoutExtension(fullPath) + "." + Guid.NewGuid().ToString("N") + ".staging.gh");
-        bool moved = false;
+        var doc = GetActiveGrasshopperDocument();
+        string staging = StagingPath(destination);
         try
         {
-            var io = new GH_DocumentIO { Document = doc };
-            if (!io.SaveQuiet(staging))
-                throw new McpException(McpException.RhinoError, "Grasshopper could not write the staging .gh file.", "Check the graph and target permissions, then retry.");
+            if (!new GH_DocumentIO(doc).SaveQuiet(staging) || !File.Exists(staging))
+                throw SaveCopyWriteFailed(destination, "Grasshopper reported that the file was not written");
+            CheckSavedDefinition(staging, destination, doc);
+            bool overwritten = PublishStagedFile(staging, destination, overwrite);
 
-            var readBack = new GH_DocumentIO();
-            if (!readBack.Open(staging) || readBack.Document == null)
-                throw new McpException(McpException.RhinoError, "Written .gh file could not be reopened for verification.", "The target was not replaced.");
-            var readGuids = new HashSet<Guid>(readBack.Document.Objects.Select(o => o.InstanceGuid));
-            if (readBack.Document.Objects.Count != objectCount || !guids.SetEquals(readGuids))
-                throw new McpException(McpException.RhinoError, "Written .gh read-back object set does not match the active document.", "The target was not replaced.");
-
-            File.Move(staging, fullPath, overwrite);
-            moved = true;
             return new JObject
             {
-                ["success"] = true,
-                ["path"] = fullPath,
-                ["overwritten"] = existed,
-                ["file_size_bytes"] = new FileInfo(fullPath).Length,
-                ["readback"] = new JObject
-                {
-                    ["object_count"] = readBack.Document.Objects.Count,
-                    ["component_count"] = readBack.Document.Objects.OfType<IGH_Component>().Count(),
-                    ["group_count"] = readBack.Document.Objects.OfType<GH_Group>().Count()
-                },
-                ["before"] = new JObject { ["file_path"] = beforePath, ["is_modified"] = beforeModified },
-                ["after"] = new JObject { ["file_path"] = doc.FilePath, ["is_modified"] = doc.IsModified },
-                ["message"] = $"Saved Grasshopper document to {fullPath}"
+                ["path"] = destination,
+                ["overwritten"] = overwritten,
+                ["file_size_bytes"] = new FileInfo(destination).Length,
+                ["object_count"] = doc.ObjectCount,
+                ["message"] = $"Saved a copy of the Grasshopper definition to {destination}"
             };
-        }
-        catch (McpException) { throw; }
-        catch (Exception ex)
-        {
-            throw new McpException(McpException.RhinoError, $"Could not save Grasshopper document to '{fullPath}': {ex.Message}",
-                "Close any program holding the target file, check permissions, or choose another path.");
         }
         finally
         {
-            if (!moved && File.Exists(staging))
-            {
-                try { File.Delete(staging); } catch { }
-            }
+            DeleteStagedFile(staging);
         }
     }
 
+    // Reads the archive only. Opening the file as a definition would create its
+    // components, and a missing plug-in would show a dialog.
+    private static void CheckSavedDefinition(string staging, string destination, GH_Document doc)
+    {
+        var saved = new HashSet<Guid>();
+        try
+        {
+            var archive = new GH_Archive();
+            var objects = archive.ReadFromFile(staging)
+                ? archive.GetRootNode.FindChunk("Definition")?.FindChunk("DefinitionObjects")
+                : null;
+            if (objects == null)
+                throw SaveCopyReadBackFailed(destination, "the written file is not a readable Grasshopper definition");
+            for (int i = 0; i < objects.GetInt32("ObjectCount"); i++)
+                saved.Add(objects.FindChunk("Object", i).FindChunk("Container").GetGuid("InstanceGuid"));
+        }
+        catch (Exception e) when (e is not McpException)
+        {
+            throw SaveCopyReadBackFailed(destination, e.Message);
+        }
+        if (!saved.SetEquals(doc.Objects.Select(obj => obj.InstanceGuid)))
+            throw SaveCopyReadBackFailed(destination,
+                $"it holds {saved.Count} objects, and the canvas {doc.ObjectCount}, or not the same ones");
+    }
+
+    // Add what one Grasshopper output holds to the Rhino document. Everything is
+    // checked before the first object is added.
     [McpCommand("gh_bake")]
     public JObject GhBake(JObject parameters)
     {
+        var rhinoDoc = RhinoDoc.ActiveDoc ?? throw new McpException(
+            McpException.RhinoError, "No active Rhino document", "Open or create a document in Rhino, then retry.");
         var doc = GetActiveGrasshopperDocument();
-        var rhinoDoc = RhinoDoc.ActiveDoc;
-        if (rhinoDoc == null)
-            throw new McpException(McpException.RhinoError, "No active Rhino document.", "Open a Rhino document before baking.");
-        string instanceId = OptionalString(parameters, "instance_id");
-        if (string.IsNullOrWhiteSpace(instanceId) || !Guid.TryParse(instanceId, out var guid))
-            throw McpException.InvalidArgumentError("instance_id must be the output component's instance GUID.", "Get a valid component id from gh_list_components or gh_get_graph.");
-        var obj = doc.FindObject(guid, true);
-        if (obj == null)
-            throw McpException.ObjectNotFound(instanceId);
-        var outputParam = FindOutputParam(obj, GetParamIndex(parameters, isOutput: true), GetParamName(parameters, isOutput: true));
-        if (outputParam == null)
-            throw McpException.InvalidArgumentError("Output parameter not found on the component.", "Pass output_name or output_index for an existing output port.");
-        string layerName = OptionalString(parameters, "layer");
-        if (string.IsNullOrWhiteSpace(layerName))
-            throw McpException.InvalidArgumentError("layer is required.", "Pass an existing layer name or full path (use create_layer first).");
-        var layerMatches = rhinoDoc.Layers.Where(l => !l.IsDeleted &&
-            (string.Equals(l.FullPath, layerName, StringComparison.OrdinalIgnoreCase) || string.Equals(l.Name, layerName, StringComparison.OrdinalIgnoreCase))).ToList();
-        if (layerMatches.Count == 0)
-            throw new McpException(McpException.NotFound, $"Layer '{layerName}' not found.", "Call get_document_summary to list layers, or create_layer first.");
-        if (layerMatches.Count > 1)
-            throw McpException.InvalidArgumentError($"Layer name '{layerName}' is ambiguous.", "Pass the full layer path.");
-        int layerIndex = layerMatches[0].Index;
+        var obj = FindGhObject(doc, parameters);
+        var output = FindOutputParam(obj, GetParamIndex(parameters, isOutput: true), GetParamName(parameters, isOutput: true))
+            ?? throw McpException.InvalidArgumentError(
+                $"'{obj.NickName}' has no such output",
+                obj is IGH_Component component
+                    ? "Its outputs are: " + string.Join(", ", component.Params.Output.Select((p, i) => $"{i} {p.Name}")) + "."
+                    : "Pass a component or a parameter that holds geometry.");
+        var layer = ResolveBakeLayer(rhinoDoc, OptionalString(parameters, "layer"));
 
-        bool recompute = OptionalBool(parameters, "recompute", false);
-        if (recompute)
-            RunGrasshopperSolution(doc, false);
-        if (!ParamHasData(outputParam))
-        {
-            throw McpException.InvalidArgumentError("Selected output has no data.", "Call gh_run_solution first or pass recompute=true.");
-        }
+        // Solves only what is out of date, so the bake matches the current inputs.
+        RunGrasshopperSolution(doc, false);
+        var items = CollectBakeItems(obj, output, out int skipped);
 
-        string baseName = OptionalString(parameters, "name");
-        int? red = null, green = null, blue = null;
-        if (parameters["color"] is JArray color && color.Count == 3)
-        {
-            red = Clamp(color[0].ToObject<int>(), 0, 255);
-            green = Clamp(color[1].ToObject<int>(), 0, 255);
-            blue = Clamp(color[2].ToObject<int>(), 0, 255);
-        }
-
-        var items = new List<(GeometryBase Geometry, string PathName, int Index)>();
-        int dataCount = outputParam.VolatileData.DataCount;
-        foreach (GH_Path path in outputParam.VolatileData.Paths)
-        {
-            int index = 0;
-            foreach (var goo in outputParam.VolatileData.get_Branch(path))
-            {
-                var geometry = ExtractRhinoGeometry(goo);
-                if (geometry == null || !geometry.IsValid)
-                    throw new McpException("unsupported", $"Output item at path {path} index {index} is null, unsupported or invalid geometry.",
-                        "Inspect or clean the graph output before baking; no objects were added.");
-                items.Add((geometry, path.ToString(), index));
-                index++;
-            }
-        }
-        if (items.Count == 0)
-            throw McpException.InvalidArgumentError("Selected output has no geometry items to bake.", "Run the solution and choose a populated output.");
-
+        string name = OptionalString(parameters, "name") ?? obj.NickName;
         string bakeId = Guid.NewGuid().ToString("N");
-        var createdIds = new JArray();
-        var names = new JArray();
+        var color = (parameters["color"] as JArray)?.Select(channel => Clamp(channel.ToObject<int>(), 0, 255)).ToArray();
+        // Counted as Rhino adds them: a group bakes every member and returns no id.
         var added = new List<Guid>();
+        void Track(object sender, RhinoObjectEventArgs e)
+        {
+            if (e.TheObject.Document == rhinoDoc && !e.TheObject.IsInstanceDefinitionGeometry)
+                added.Add(e.ObjectId);
+        }
+        RhinoDoc.AddRhinoObject += Track;
         try
         {
-            for (int i = 0; i < items.Count; i++)
+            foreach (var (item, path, index) in items)
             {
-                var item = items[i];
-                var attr = new ObjectAttributes
+                var attributes = rhinoDoc.CreateDefaultAttributes();
+                attributes.LayerIndex = layer.Index;
+                attributes.Name = items.Count == 1 ? name : $"{name} {path}[{index}]";
+                if (color != null)
                 {
-                    LayerIndex = layerIndex,
-                    Name = items.Count == 1
-                        ? (string.IsNullOrWhiteSpace(baseName) ? obj.NickName : baseName)
-                        : ((string.IsNullOrWhiteSpace(baseName) ? obj.NickName : baseName) + " [" + item.PathName + ";" + item.Index + "]")
-                };
-                if (red.HasValue)
-                {
-                    attr.ColorSource = ObjectColorSource.ColorFromObject;
-                    attr.ObjectColor = Color.FromArgb(red.Value, green.Value, blue.Value);
+                    attributes.ColorSource = ObjectColorSource.ColorFromObject;
+                    attributes.ObjectColor = Color.FromArgb(color[0], color[1], color[2]);
                 }
-                attr.SetUserString("rhinomcp.gh.bake_id", bakeId);
-                attr.SetUserString("rhinomcp.gh.instance_id", obj.InstanceGuid.ToString());
-                attr.SetUserString("rhinomcp.gh.output_name", outputParam.Name);
-                attr.SetUserString("rhinomcp.gh.tree_path", item.PathName);
-                Guid addedId;
-                switch (item.Geometry)
-                {
-                    case Brep brep: addedId = rhinoDoc.Objects.AddBrep(brep, attr); break;
-                    case Mesh mesh: addedId = rhinoDoc.Objects.AddMesh(mesh, attr); break;
-                    case Curve curve: addedId = rhinoDoc.Objects.AddCurve(curve, attr); break;
-                    case Extrusion extrusion: addedId = rhinoDoc.Objects.AddExtrusion(extrusion, attr); break;
-                    case Surface surface: addedId = rhinoDoc.Objects.AddSurface(surface, attr); break;
-                    default:
-                        throw new McpException("unsupported", $"Unsupported geometry type {item.Geometry.GetType().Name}.", "Bake Brep, Mesh, Curve, Surface or Extrusion outputs.");
-                }
-                if (addedId == Guid.Empty) throw new McpException(McpException.RhinoError, "Rhino refused to add baked geometry.", "Check the active document and layer.");
-                added.Add(addedId);
-                createdIds.Add(addedId.ToString());
-                names.Add(attr.Name);
+                attributes.SetUserString(BakeIdKey, bakeId);
+                attributes.SetUserString("rhinomcp.gh.instance_id", obj.InstanceGuid.ToString());
+                attributes.SetUserString("rhinomcp.gh.output_name", output.Name);
+
+                int before = added.Count;
+                item.BakeGeometry(rhinoDoc, attributes, out _);
+                if (added.Count == before)
+                    throw new McpException(
+                        McpException.RhinoError,
+                        $"Rhino did not accept item {index} of branch {path} ({((IGH_Goo)item).TypeName})",
+                        "Check that item with gh_get_parameter_value.");
             }
         }
-        catch (Exception ex)
+        catch (Exception e)
         {
-            var cleanupErrors = new List<string>();
-            foreach (var id in added)
-            {
-                try { if (!rhinoDoc.Objects.Delete(id, true)) cleanupErrors.Add(id.ToString()); } catch { cleanupErrors.Add(id.ToString()); }
-            }
-            if (ex is McpException me) throw new McpException(me.Code, me.Message + (cleanupErrors.Count > 0 ? $" Cleanup failed for: {string.Join(", ", cleanupErrors)}" : ""), me.Guidance);
-            throw new McpException(McpException.RhinoError, $"Bake failed and partial objects were cleaned up: {ex.Message}", "Retry after checking the graph output and target layer.");
+            var left = added.Where(id => !rhinoDoc.Objects.Delete(id, true)).ToArray();
+            string outcome = left.Length == 0
+                ? "Nothing was baked"
+                : "These objects were baked and could not be removed: " + string.Join(", ", left);
+            throw new McpException(
+                (e as McpException)?.Code ?? McpException.RhinoError,
+                $"{e.Message}. {outcome}",
+                (e as McpException)?.Guidance ?? "Check the output with gh_get_parameter_value.");
+        }
+        finally
+        {
+            RhinoDoc.AddRhinoObject -= Track;
         }
         rhinoDoc.Views.Redraw();
+
+        string message = $"Baked {added.Count} object(s) to layer '{layer.FullPath}'";
+        if (skipped > 0) message += $"; skipped {skipped} null or invalid item(s)";
         return new JObject
         {
-            ["success"] = true,
             ["bake_id"] = bakeId,
-            ["created_ids"] = createdIds,
             ["baked_count"] = added.Count,
-            ["names"] = names,
-            ["layer"] = layerMatches[0].FullPath,
-            ["source"] = new JObject
-            {
-                ["instance_id"] = obj.InstanceGuid.ToString(),
-                ["output_name"] = outputParam.Name,
-                ["data_count"] = dataCount,
-                ["branch_count"] = outputParam.VolatileData.PathCount
-            },
-            ["message"] = $"Baked {added.Count} item(s) to layer '{layerMatches[0].FullPath}'"
+            ["skipped_count"] = skipped,
+            ["created_ids"] = new JArray(added.Take(BakeIdCap).Select(id => id.ToString())),
+            ["ids_truncated"] = added.Count > BakeIdCap,
+            ["layer"] = layer.FullPath,
+            ["instance_id"] = obj.InstanceGuid.ToString(),
+            ["output_name"] = output.Name,
+            ["message"] = message
         };
     }
 
-    private static GeometryBase ExtractRhinoGeometry(object item)
+    private static Layer ResolveBakeLayer(RhinoDoc rhinoDoc, string layerName)
     {
-        if (item == null) return null;
-        switch (item)
+        if (string.IsNullOrWhiteSpace(layerName))
+            throw McpException.InvalidArgumentError("gh_bake needs a layer", "Pass the name or full path of an existing layer.");
+
+        var layers = rhinoDoc.Layers.Where(l => !l.IsDeleted).ToArray();
+        // A full path names one layer; "Walls" is also the last part of "Level 1::Walls".
+        var match = layers.FirstOrDefault(l => string.Equals(l.FullPath, layerName, StringComparison.OrdinalIgnoreCase));
+        if (match != null) return match;
+
+        var sameName = layers.Where(l => string.Equals(l.Name, layerName, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (sameName.Length == 0)
+            throw new McpException(
+                McpException.NotFound,
+                $"Layer '{layerName}' not found",
+                "Call create_layer first, or get_document_summary to list the layers.");
+        if (sameName.Length > 1)
+            throw McpException.InvalidArgumentError(
+                $"{sameName.Length} layers are named '{layerName}'",
+                "Pass one of their full paths: " + string.Join(", ", sameName.Take(5).Select(l => l.FullPath)) + ".");
+        return sameName[0];
+    }
+
+    // The items of an output that Rhino can store, each with its place in the
+    // data tree. Null and invalid items are counted and left out, as when
+    // baking by hand.
+    private static List<(IGH_BakeAwareData Item, GH_Path Path, int Index)> CollectBakeItems(
+        IGH_DocumentObject obj, IGH_Param output, out int skipped)
+    {
+        var items = new List<(IGH_BakeAwareData, GH_Path, int)>();
+        skipped = 0;
+        foreach (GH_Path path in output.VolatileData.Paths)
         {
-            case GH_Curve curve when curve.Value != null:
-                return curve.Value.DuplicateCurve();
-            case GH_Circle circle:
-                return circle.Value.ToNurbsCurve();
-            case GH_Arc arc:
-                return arc.Value.ToNurbsCurve();
-            case GH_Line line:
-                return line.Value.ToNurbsCurve();
-            case GH_Brep brep when brep.Value != null:
-                return brep.Value.DuplicateBrep();
-            case GH_Surface surface when surface.Value != null:
-                return surface.Value.Duplicate();
-            case GH_Mesh mesh when mesh.Value != null:
-                return mesh.Value.DuplicateMesh();
+            var branch = output.VolatileData.get_Branch(path);
+            for (int i = 0; i < branch.Count; i++)
+            {
+                if (branch[i] is not IGH_Goo { IsValid: true } goo)
+                    skipped++;
+                else if (goo is IGH_BakeAwareData item)
+                    items.Add((item, path, i));
+                else
+                    throw McpException.InvalidArgumentError(
+                        $"Output '{output.Name}' of '{obj.NickName}' holds {goo.TypeName} data, which cannot be baked",
+                        "Choose an output that holds geometry, such as points, curves, breps or meshes.");
+            }
         }
-        if (item is IGH_Goo goo)
-        {
-            object value = goo.ScriptVariable();
-            if (value is GeometryBase geometry)
-                return geometry.Duplicate();
-            if (value is Circle valueCircle)
-                return valueCircle.ToNurbsCurve();
-            if (value is Arc valueArc)
-                return valueArc.ToNurbsCurve();
-            if (value is Line valueLine)
-                return valueLine.ToNurbsCurve();
-        }
-        return null;
+        if (items.Count == 0)
+            throw McpException.InvalidArgumentError(
+                skipped > 0
+                    ? $"Output '{output.Name}' of '{obj.NickName}' holds only null or invalid items"
+                    : $"Output '{output.Name}' of '{obj.NickName}' is empty",
+                "Call gh_get_component_info to read the component's warnings and errors.");
+        return items;
     }
 }

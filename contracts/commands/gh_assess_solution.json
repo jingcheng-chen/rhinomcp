@@ -1,8 +1,0 @@
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "gh_assess_solution",
-  "description": "Read-only preflight estimates Grasshopper solve risk (components, previews, Mesh Ray workload).",
-  "type": "object",
-  "properties": {},
-  "additionalProperties": false
-}

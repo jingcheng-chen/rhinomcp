@@ -6,13 +6,19 @@ parameters it does not know.
 
 ## 0.5.5 — unreleased
 
-- `gh_save_document` and `gh_bake` save `.gh` definitions and bake solved GH
-  outputs to Rhino without C# side doors; automatic recovery drafts and
-  `gh_list_recovery_drafts` / `gh_restore_recovery_draft` / `gh_open_document`
-  / `gh_close_canvas` cover GH document lifecycle.
-- Async GH solve jobs: `gh_assess_solution` preflight, `gh_solve_async`,
-  `gh_get_solve_status`, `gh_cancel_solve`, `gh_list_jobs`, `gh_commit_job`
-  with budget timeout, cooperative cancellation and stale-document checks.
+### Plugin and server
+
+- `gh_bake` adds what one Grasshopper output holds to the Rhino document, as
+  one undo step: every item of a list or data tree, on a given layer, with a
+  name and an optional color. It bakes whatever Grasshopper itself can bake,
+  points and SubDs included. Null and invalid items are skipped and counted.
+  An output that holds numbers or other data is refused before anything is
+  added.
+- `gh_save_document` saves a copy of the open definition to a `.gh` file. Like
+  `save_document_copy` it writes beside the destination, reads the file back
+  and only then moves it into place, and it keeps an existing file unless
+  `overwrite` is true. The open definition keeps its path and its unsaved
+  changes.
 
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 

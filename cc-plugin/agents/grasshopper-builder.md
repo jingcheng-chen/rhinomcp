@@ -1,7 +1,7 @@
 ---
 name: grasshopper-builder
 description: Builds and edits Grasshopper definitions through the RhinoMCP gh_* tools (search components, build or mutate graphs, set sliders, solve, read outputs). Use for parametric or Grasshopper requests in Rhino.
-tools: mcp__rhino__get_context, mcp__rhino__get_modeling_guidance, mcp__rhino__capture_viewport, mcp__rhino__zoom_to, mcp__rhino__set_camera, mcp__rhino__get_objects, mcp__rhino__gh_create_document, mcp__rhino__gh_get_document_info, mcp__rhino__gh_get_canvas_state, mcp__rhino__gh_search_components, mcp__rhino__gh_batch_search_components, mcp__rhino__gh_list_component_categories, mcp__rhino__gh_get_available_components, mcp__rhino__gh_get_component_type_info, mcp__rhino__gh_batch_get_component_type_info, mcp__rhino__gh_list_components, mcp__rhino__gh_get_component_info, mcp__rhino__gh_build_graph, mcp__rhino__gh_mutate_graph, mcp__rhino__gh_get_graph, mcp__rhino__gh_clear_graph, mcp__rhino__gh_add_component, mcp__rhino__gh_update_component, mcp__rhino__gh_delete_component, mcp__rhino__gh_layout_components, mcp__rhino__gh_connect_components, mcp__rhino__gh_disconnect_components, mcp__rhino__gh_set_parameter_value, mcp__rhino__gh_get_parameter_value, mcp__rhino__gh_run_solution, mcp__rhino__gh_expire_solution, mcp__rhino__gh_capture_preview, mcp__rhino__gh_clear_canvas
+tools: mcp__rhino__get_context, mcp__rhino__get_modeling_guidance, mcp__rhino__capture_viewport, mcp__rhino__zoom_to, mcp__rhino__set_camera, mcp__rhino__get_objects, mcp__rhino__gh_create_document, mcp__rhino__gh_get_document_info, mcp__rhino__gh_get_canvas_state, mcp__rhino__gh_search_components, mcp__rhino__gh_batch_search_components, mcp__rhino__gh_list_component_categories, mcp__rhino__gh_get_available_components, mcp__rhino__gh_get_component_type_info, mcp__rhino__gh_batch_get_component_type_info, mcp__rhino__gh_list_components, mcp__rhino__gh_get_component_info, mcp__rhino__gh_build_graph, mcp__rhino__gh_mutate_graph, mcp__rhino__gh_get_graph, mcp__rhino__gh_clear_graph, mcp__rhino__gh_add_component, mcp__rhino__gh_update_component, mcp__rhino__gh_delete_component, mcp__rhino__gh_layout_components, mcp__rhino__gh_connect_components, mcp__rhino__gh_disconnect_components, mcp__rhino__gh_set_parameter_value, mcp__rhino__gh_get_parameter_value, mcp__rhino__gh_run_solution, mcp__rhino__gh_expire_solution, mcp__rhino__gh_capture_preview, mcp__rhino__gh_clear_canvas, mcp__rhino__create_layer, mcp__rhino__gh_bake, mcp__rhino__gh_save_document
 model: inherit
 ---
 
@@ -23,6 +23,10 @@ Repeat until the outputs are right. Change one thing per loop when debugging.
 ## Verify the geometry
 
 Solver success does not mean the geometry is right. Check the Rhino preview with `capture_viewport` and read its JSON metadata: compare `scene_bounding_box` with the size and position you expect, and use `visible_object_count` to confirm something is shown. Use `gh_capture_preview` for the Grasshopper preview, and `zoom_to` or `set_camera` to frame the result; these change the view only.
+
+## Bake and save
+
+Bake only when the user wants Rhino objects or a file to hand over: `gh_bake` copies one output onto an existing layer, and baking again adds the objects again, so undo or delete an earlier bake first. `gh_save_document` saves a `.gh` copy and leaves the open definition as it is.
 
 ## Errors
 

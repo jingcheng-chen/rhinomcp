@@ -23,7 +23,7 @@ public partial class RhinoMCPFunctions
     [McpCommand("save_document_copy", ReadOnly = true)]
     public JObject SaveDocumentCopy(JObject parameters)
     {
-        string destination = ResolveSaveCopyDestination(parameters);
+        string destination = ResolveSaveDestination(parameters, "save_document_copy", ".3dm", "Rhino's native format");
         bool overwrite = IsGiven(parameters, "overwrite") && castToBool(parameters["overwrite"]);
 
         if (File.Exists(destination) && !overwrite)
@@ -32,35 +32,12 @@ public partial class RhinoMCPFunctions
         var doc = RhinoDoc.ActiveDoc ?? throw new McpException(
             McpException.RhinoError, "No active document to save", "Open or create a document in Rhino, then retry.");
 
-        string directory = Path.GetDirectoryName(destination);
-        string staging = Path.Combine(
-            directory,
-            $"{Path.GetFileNameWithoutExtension(destination)}.{Guid.NewGuid().ToString("N").Substring(0, 8)}.staging.3dm");
-
+        string staging = StagingPath(destination);
         try
         {
             WriteSaveCopyStaging(doc, staging, destination);
             ReadSaveCopyArchive(staging, destination, out JObject archive, out JObject validity);
-
-            bool overwritten = File.Exists(destination);
-            try
-            {
-                // With overwrite false this refuses a file that appeared since the check above.
-                File.Move(staging, destination, overwrite);
-            }
-            catch (IOException) when (!overwrite && File.Exists(destination))
-            {
-                throw SaveCopyDestinationExists(destination);
-            }
-            catch (Exception e) when (e is UnauthorizedAccessException || e is IOException)
-            {
-                throw new McpException(
-                    McpException.RhinoError,
-                    $"Could not write '{destination}' on the Rhino host: {e.Message}",
-                    overwrite
-                        ? "Close the file in any program that has it open and check its permissions, or choose another path."
-                        : "Check the folder's permissions on the Rhino host, or choose another path.");
-            }
+            bool overwritten = PublishStagedFile(staging, destination, overwrite);
 
             return new JObject
             {
@@ -73,44 +50,80 @@ public partial class RhinoMCPFunctions
         }
         finally
         {
-            try
-            {
-                if (File.Exists(staging)) File.Delete(staging);
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                RhinoApp.WriteLine($"save_document_copy could not remove its staging file {staging}: {e.Message}");
-            }
+            DeleteStagedFile(staging);
         }
     }
 
-    // The absolute destination, or the refusal that says what to pass instead.
-    private static string ResolveSaveCopyDestination(JObject parameters)
+    private static string StagingPath(string destination) => Path.Combine(
+        Path.GetDirectoryName(destination),
+        $"{Path.GetFileNameWithoutExtension(destination)}.{Guid.NewGuid().ToString("N").Substring(0, 8)}.staging{Path.GetExtension(destination)}");
+
+    // Moves a verified file into place and says whether it replaced one.
+    private static bool PublishStagedFile(string staging, string destination, bool overwrite)
+    {
+        bool overwritten = File.Exists(destination);
+        try
+        {
+            // With overwrite false this refuses a file that appeared since the first check.
+            File.Move(staging, destination, overwrite);
+            return overwritten;
+        }
+        catch (IOException) when (!overwrite && File.Exists(destination))
+        {
+            throw SaveCopyDestinationExists(destination);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException || e is IOException)
+        {
+            throw new McpException(
+                McpException.RhinoError,
+                $"Could not write '{destination}' on the Rhino host: {e.Message}",
+                overwrite
+                    ? "Close the file in any program that has it open and check its permissions, or choose another path."
+                    : "Check the folder's permissions on the Rhino host, or choose another path.");
+        }
+    }
+
+    // Does nothing after PublishStagedFile moved the file.
+    private static void DeleteStagedFile(string staging)
+    {
+        try
+        {
+            if (File.Exists(staging)) File.Delete(staging);
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            RhinoApp.WriteLine($"Could not remove the staging file {staging}: {e.Message}");
+        }
+    }
+
+    // The absolute destination of a command that saves a file, or the refusal
+    // that says what to pass instead.
+    private static string ResolveSaveDestination(JObject parameters, string command, string extension, string format)
     {
         string path = parameters["path"]?.Type == JTokenType.String ? parameters["path"].ToString() : null;
         if (string.IsNullOrWhiteSpace(path))
             throw new McpException(
                 McpException.InvalidArgument,
-                "save_document_copy needs a path",
-                "Pass path as an absolute .3dm path on the Rhino host, for example /Users/name/Models/part.3dm.");
+                $"{command} needs a path",
+                $"Pass path as an absolute {extension} path on the Rhino host, for example /Users/name/Models/part{extension}.");
 
         if (path.StartsWith("~", StringComparison.Ordinal))
             throw new McpException(
                 McpException.InvalidArgument,
                 $"Path '{path}' starts with ~, which is not expanded on the Rhino host",
-                "Pass the full absolute path, for example /Users/name/Models/part.3dm.");
+                $"Pass the full absolute path, for example /Users/name/Models/part{extension}.");
 
         if (!Path.IsPathFullyQualified(path))
             throw new McpException(
                 McpException.InvalidArgument,
                 $"Path '{path}' is not an absolute path on the Rhino host",
-                "Pass an absolute path such as /Users/name/Models/part.3dm or C:\\Models\\part.3dm.");
+                $"Pass an absolute path such as /Users/name/Models/part{extension} or C:\\Models\\part{extension}.");
 
-        if (!string.Equals(Path.GetExtension(path), ".3dm", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase))
             throw new McpException(
                 McpException.InvalidArgument,
-                $"Path '{path}' does not end in .3dm",
-                "Pass a path that ends in .3dm; this command writes Rhino's native format only.");
+                $"Path '{path}' does not end in {extension}",
+                $"Pass a path that ends in {extension}; this command writes {format} only.");
 
         string destination;
         try
@@ -122,7 +135,7 @@ public partial class RhinoMCPFunctions
             throw new McpException(
                 McpException.InvalidArgument,
                 $"Path '{path}' is not a usable path on the Rhino host: {e.Message}",
-                "Pass an absolute .3dm path without invalid characters.");
+                $"Pass an absolute {extension} path without invalid characters.");
         }
 
         string directory = Path.GetDirectoryName(destination);
@@ -136,7 +149,7 @@ public partial class RhinoMCPFunctions
             throw new McpException(
                 McpException.InvalidArgument,
                 $"Path '{destination}' is a folder on the Rhino host, not a file",
-                "Pass a file path that ends in .3dm.");
+                $"Pass a file path that ends in {extension}.");
 
         return destination;
     }
