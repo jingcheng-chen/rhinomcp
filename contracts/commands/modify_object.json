@@ -35,11 +35,29 @@
     },
     "visible": {
       "type": "boolean",
-      "description": "Set object visibility"
+      "description": "Set object visibility reliably; hidden_by_layer and locked objects are refused with guidance."
+    },
+    "layer": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Existing layer full path or unique short name to move the object to."
+    },
+    "new_layer": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Existing layer full path or unique short name to move the object to."
     }
   },
   "anyOf": [
-    { "required": ["id"] },
-    { "required": ["name"] }
+    {
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "required": [
+        "name"
+      ]
+    }
   ]
 }

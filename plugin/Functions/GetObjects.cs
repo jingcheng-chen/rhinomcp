@@ -152,6 +152,8 @@ public partial class RhinoMCPFunctions
                     ["name"] = obj.Name ?? "(unnamed)",
                     ["type"] = GetNormalizedType(obj),
                     ["layer"] = objDoc.Layers[obj.Attributes.LayerIndex].Name,
+                    ["material"] = obj.Attributes.MaterialIndex.ToString(),
+                    ["color"] = Serializer.SerializeColor(obj.Attributes.ObjectColor),
                     ["bounding_box"] = Serializer.SerializeBBox(obj.Geometry.GetBoundingBox(true))
                 });
             }

@@ -21,13 +21,34 @@
       "type": "boolean",
       "const": true,
       "description": "Analyze the currently selected Rhino objects"
+    },
+    "include_hidden": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include hidden objects and objects on hidden layers."
     }
   },
   "oneOf": [
-    { "required": ["id"] },
-    { "required": ["name"] },
-    { "required": ["object_ids"] },
-    { "required": ["selected"] }
+    {
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "required": [
+        "name"
+      ]
+    },
+    {
+      "required": [
+        "object_ids"
+      ]
+    },
+    {
+      "required": [
+        "selected"
+      ]
+    }
   ],
   "additionalProperties": false
 }

@@ -366,6 +366,8 @@ def timeout_guidance(command_type: str, can_recover: bool = False) -> str:
 
 ERROR_CODES = (
     "invalid_argument",
+    "destination_locked",
+    "permission_denied",
     "not_found",
     "unsupported",
     "rhino_error",

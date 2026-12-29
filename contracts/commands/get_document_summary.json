@@ -4,6 +4,12 @@
   "title": "GetDocumentSummary Command",
   "description": "Get a lightweight summary of the Rhino document (counts, types, layers, bounds) without individual objects",
   "type": "object",
-  "properties": {},
+  "properties": {
+    "include_hidden": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include hidden objects and objects on hidden layers."
+    }
+  },
   "additionalProperties": false
 }

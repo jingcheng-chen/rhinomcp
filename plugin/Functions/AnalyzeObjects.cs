@@ -41,11 +41,16 @@ public partial class RhinoMCPFunctions
         if (selectorCount != 1)
             throw new ArgumentException("analyze_objects requires exactly one of id, name, object_ids, or selected=true.");
 
+        bool includeHidden = parameters["include_hidden"]?.ToObject<bool>() ?? false;
         if (parameters.ContainsKey("id") || parameters.ContainsKey("name"))
-            return new List<RhinoObject> { getObjectByIdOrName(parameters) };
+        {
+            var single = getObjectByIdOrName(parameters);
+            EnsureVisibleTarget(doc, single, includeHidden);
+            return new List<RhinoObject> { single };
+        }
 
         if (parameters["selected"]?.ToObject<bool>() == true)
-            return doc.Objects.GetSelectedObjects(false, false).ToList();
+            return doc.Objects.GetSelectedObjects(false, false).Where(o => includeHidden || !IsEffectivelyHidden(doc, o)).ToList();
 
         var ids = parameters["object_ids"]?.ToObject<List<string>>() ?? new List<string>();
         if (ids.Count == 0)
@@ -60,10 +65,21 @@ public partial class RhinoMCPFunctions
             var obj = doc.Objects.Find(guid);
             if (obj == null)
                 throw new InvalidOperationException($"Object with id {id} not found.");
-
+            EnsureVisibleTarget(doc, obj, includeHidden);
             objects.Add(obj);
         }
         return objects;
+    }
+
+    private static void EnsureVisibleTarget(RhinoDoc doc, RhinoObject obj, bool includeHidden)
+    {
+        if (!includeHidden && IsEffectivelyHidden(doc, obj))
+        {
+            var vis = VisibilityInfo(doc, obj);
+            throw new McpException("hidden_target",
+                $"Object '{obj.Id}' is hidden (object_hidden={vis["object_hidden"]}, layer_hidden={vis["layer_hidden"]}).",
+                "Pass include_hidden=true to analyze hidden objects, or show the object/layer explicitly first.");
+        }
     }
 
     private JObject AnalyzeRhinoObject(RhinoObject obj)
@@ -98,7 +114,8 @@ public partial class RhinoMCPFunctions
                 bbox.Max.Y - bbox.Min.Y,
                 bbox.Max.Z - bbox.Min.Z
             },
-            ["metrics"] = AnalyzeGeometry(geometry)
+            ["metrics"] = AnalyzeGeometry(geometry),
+            ["visibility"] = VisibilityInfo(doc, obj)
         };
 
         return analysis;

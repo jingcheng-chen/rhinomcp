@@ -60,6 +60,8 @@ public partial class RhinoMCPFunctions
         // Refreshing display caches can also adjust clipping/camera state in views
         // other than the capture target. Snapshot every view before any refresh or
         // temporary projection change, and restore without triggering another redraw.
+        var isolationSnapshot = new List<(Guid Id, bool Hidden)>();
+        int hiddenByCapture = 0;
         var savedViews = doc.Views.Select(view => new
         {
             View = view,
@@ -75,6 +77,22 @@ public partial class RhinoMCPFunctions
             if (targetView == null)
                 throw new InvalidOperationException($"Viewport '{viewportTarget}' not found. Available viewports: Perspective, Top, Front, Right, Back, Left, Bottom, or use 'active' for the current view.");
             var viewport = targetView.ActiveViewport;
+
+            if (request.IsolateIds != null && request.IsolateIds.Count > 0)
+            {
+                var isolateSet = new HashSet<Guid>(request.IsolateIds);
+                foreach (var obj in AllObjects(doc))
+                {
+                    isolationSnapshot.Add((obj.Id, obj.IsHidden));
+                    if (!isolateSet.Contains(obj.Id) && !obj.IsHidden)
+                    {
+                        doc.Objects.Hide(obj.Id, true);
+                        hiddenByCapture++;
+                    }
+                }
+                doc.Views.Redraw();
+                RhinoApp.Wait();
+            }
 
             if (request.DisplayMode != null && viewport.DisplayMode?.Id != request.DisplayMode.Id)
                 viewport.DisplayMode = request.DisplayMode;
@@ -156,7 +174,11 @@ public partial class RhinoMCPFunctions
                 ["object_count"] = activeCount,
                 ["scene_bounding_box"] = SerializeMinMax(sceneBbox),
                 ["visible_object_count"] = visibleCount,
-                ["total_object_count"] = activeCount
+                ["total_object_count"] = activeCount,
+                ["isolated_object_ids"] = request.IsolateIds != null ? new JArray(request.IsolateIds.Select(g => g.ToString())) : null,
+                ["hidden_by_capture_count"] = hiddenByCapture,
+                ["isolated"] = request.IsolateIds != null && request.IsolateIds.Count > 0,
+                ["restored"] = true
             };
             foreach (var field in ViewportState(viewport).Properties())
             {
@@ -164,10 +186,20 @@ public partial class RhinoMCPFunctions
                 if (field.Name != "viewport_name")
                     result[field.Name] = field.Value;
             }
+            FinalizeCaptureImage(parameters, result, base64Data, result.Value<string>("mime_type") ?? "image/png");
             return result;
         }
         finally
         {
+            if (isolationSnapshot.Count > 0)
+            {
+                foreach (var saved in isolationSnapshot)
+                {
+                    if (saved.Hidden) doc.Objects.Hide(saved.Id, true);
+                    else doc.Objects.Show(saved.Id, true);
+                }
+                doc.Views.Redraw();
+            }
             // Projection carries camera location, direction, up, frustum, lens
             // and parallel/perspective; display mode and name are restored apart.
             foreach (var saved in savedViews)
@@ -193,6 +225,7 @@ public partial class RhinoMCPFunctions
         public Point3d? CameraTarget;
         public double? LensLength;
         public BoundingBox? Frame;
+        public List<Guid> IsolateIds;
         public bool Jpeg;
     }
 
@@ -205,6 +238,18 @@ public partial class RhinoMCPFunctions
             throw McpException.InvalidArgumentError($"Unknown image format '{format}'", "Pass format \"png\" or \"jpeg\".");
         request.Jpeg = format == "jpeg";
 
+        if (parameters["isolate_object_ids"] is JArray isolateIds)
+        {
+            if (isolateIds.Count == 0)
+                throw McpException.InvalidArgumentError("isolate_object_ids must contain at least one object id", "Pass one or more visible object ids, or omit the parameter to capture everything.");
+            request.IsolateIds = isolateIds.Select(token => McpException.ParseGuid(token.ToString())).ToList();
+            foreach (var id in request.IsolateIds)
+            {
+                var obj = doc.Objects.Find(id) ?? throw McpException.ObjectNotFound(id.ToString());
+                if (IsEffectivelyHidden(doc, obj))
+                    throw new McpException("hidden_target", $"Isolate target '{id}' is hidden.", "Show the object and its layer explicitly first, or omit it from isolate_object_ids.");
+            }
+        }
         var frameIds = parameters["frame_object_ids"] as JArray;
         var frameBbox = parameters["frame_bbox"] as JObject;
         bool zoomToFit = parameters["zoom_to_fit"]?.ToObject<bool>() ?? false;

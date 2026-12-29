@@ -21,6 +21,16 @@ METADATA_FIELDS = (
     "scene_bounding_box",
     "visible_object_count",
     "total_object_count",
+    "saved",
+    "saved_path",
+    "overwritten",
+    "file_size_bytes",
+    "image_sha256",
+    "return_image",
+    "isolated",
+    "restored",
+    "hidden_by_capture_count",
+    "isolated_object_ids",
 )
 
 
@@ -53,6 +63,10 @@ def capture_viewport(
     lens_length: Optional[float] = None,
     frame_object_ids: Optional[List[str]] = None,
     frame_bbox: Optional[Dict[str, List[float]]] = None,
+    save_to_path: Optional[str] = None,
+    overwrite: bool = False,
+    return_image: bool = True,
+    isolate_object_ids: Optional[List[str]] = None,
 ) -> list[Image | TextContent]:
     """
     Capture a Rhino viewport as an image plus metadata saying what it shows.
@@ -82,6 +96,12 @@ def capture_viewport(
       An explicit camera (camera_location, camera_target or lens_length)
       cannot be combined with framing (frame_object_ids, frame_bbox or
       zoom_to_fit=True); the plugin refuses that with invalid_argument.
+    - save_to_path: optional absolute path on the Rhino host. The plugin writes
+      the encoded image atomically (staging + read-back) and returns
+      saved_path, file_size_bytes, overwritten and image_sha256. The directory
+      must exist; existing files need overwrite=true.
+    - return_image: default True. Set False when save_to_path is enough, to
+      omit the inline image and save tokens.
 
     Display mode, camera, lens and framing are temporary: the viewport is
     restored exactly as it was after the capture.
@@ -121,28 +141,32 @@ def capture_viewport(
                 lens_length=lens_length,
                 frame_object_ids=frame_object_ids,
                 frame_bbox=frame_bbox,
+                save_to_path=save_to_path,
+                overwrite=True if overwrite else None,
+                return_image=False if not return_image else None,
+                isolate_object_ids=isolate_object_ids,
             )
         )
 
         result = rhino.send_command("capture_viewport", params)
-
-        # Decode base64 image data
-        image_data = base64.b64decode(result["image_data"])
 
         logger.info(
             f"Captured viewport '{result.get('viewport_name', viewport)}' "
             f"({result.get('width', width)}x{result.get('height', height)})"
         )
 
-        metadata = {key: result.get(key) for key in METADATA_FIELDS}
-        return [
-            # The plugin's mime_type says what it actually encoded.
-            Image(
-                data=image_data,
-                format=result.get("mime_type", "image/png").split("/")[-1],
-            ),
-            TextContent(type="text", text=json.dumps(metadata, indent=2)),
-        ]
+        metadata = {key: result[key] for key in METADATA_FIELDS if key in result}
+        response = []
+        if result.get("return_image", True) and result.get("image_data"):
+            image_data = base64.b64decode(result["image_data"])
+            response.append(
+                Image(
+                    data=image_data,
+                    format=result.get("mime_type", "image/png").split("/")[-1],
+                )
+            )
+        response.append(TextContent(type="text", text=json.dumps(metadata, indent=2)))
+        return response
 
     except Exception as e:
         logger.error(f"Error capturing viewport: {str(e)}")

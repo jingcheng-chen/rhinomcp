@@ -19,6 +19,7 @@ def analyze_objects(
     name: Optional[str] = None,
     object_ids: Optional[List[str]] = None,
     selected: bool = False,
+    include_hidden: bool = False,
 ) -> Dict[str, Any]:
     """
     Analyze object validity and common geometry measurements.
@@ -61,5 +62,7 @@ def analyze_objects(
         params["object_ids"] = object_ids
     else:
         params["selected"] = True
+    if include_hidden:
+        params["include_hidden"] = True
 
     return rhino.send_command("analyze_objects", params)

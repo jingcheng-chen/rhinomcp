@@ -13,7 +13,7 @@ from rhinomcp import get_rhino_connection, mcp, logger
         open_world_hint=False,
     ),
 )
-def get_document_summary(ctx: Context) -> str:
+def get_document_summary(ctx: Context, include_hidden: bool = False) -> str:
     """
     Get a lightweight summary of the current Rhino document.
 
@@ -30,7 +30,7 @@ def get_document_summary(ctx: Context) -> str:
     """
     try:
         rhino = get_rhino_connection()
-        result = rhino.send_command("get_document_summary")
+        result = rhino.send_command("get_document_summary", {"include_hidden": True}) if include_hidden else rhino.send_command("get_document_summary")
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting document summary from Rhino: {str(e)}")

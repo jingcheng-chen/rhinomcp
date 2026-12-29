@@ -4,6 +4,19 @@ Server and plugin share one version. Update them together: the server sends
 commands the matching plugin understands, and an older plugin silently ignores
 parameters it does not know.
 
+## 0.5.5 — unreleased
+
+- `get_context` / `get_document_summary` / `analyze_objects` support
+  `include_hidden` and report visibility evidence; hidden analysis targets return
+  `hidden_target` unless included. `modify_object` applies `visible`/layer moves
+  reliably.
+- `capture_viewport` supports atomic `save_to_path`/`return_image` and
+  `isolate_object_ids`; `gh_capture_preview` saves images, restores the camera
+  and supports `isolate_targets` with preview state restoration.
+- `save_document_copy` classifies `destination_locked`/`permission_denied` and
+  probes blocking processes with Windows Restart Manager; lightweight
+  `get_objects` responses include material/color.
+
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 
 Fixes for calls that failed or hung. The two `all` selectors work again in a

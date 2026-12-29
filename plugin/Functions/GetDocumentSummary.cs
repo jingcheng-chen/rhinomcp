@@ -35,9 +35,13 @@ public partial class RhinoMCPFunctions
         // Count active objects from this same enumeration so object_count always
         // matches objects_by_type. RhinoObjectTable.Count is avoided: it also
         // counts objects deleted but still undoable, which over-reports.
+        bool includeHidden = parameters["include_hidden"]?.ToObject<bool>() ?? false;
+        var allObjects = AllObjects(doc);
+        var visibleObjects = allObjects.Where(o => !IsEffectivelyHidden(doc, o)).ToList();
+        var objects = includeHidden ? allObjects : visibleObjects;
         int objectCount = 0;
 
-        foreach (var obj in doc.Objects)
+        foreach (var obj in objects)
         {
             objectCount++;
 
@@ -92,6 +96,9 @@ public partial class RhinoMCPFunctions
         {
             ["meta_data"] = metaData,
             ["object_count"] = objectCount,
+            ["include_hidden"] = includeHidden,
+            ["visible_object_count"] = visibleObjects.Count,
+            ["hidden_object_count"] = allObjects.Count - visibleObjects.Count,
             ["objects_by_type"] = typeCountsJson,
             ["objects_by_layer"] = layerCountsJson,
             ["objects_by_layer_path"] = layerPathCountsJson,

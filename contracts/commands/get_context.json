@@ -4,6 +4,12 @@
   "title": "GetContext Command",
   "description": "Read a bounded snapshot of the active document and active viewport: units, tolerances, current layer, counts, selection, camera, scene bounds and open Grasshopper definitions",
   "type": "object",
-  "properties": {},
+  "properties": {
+    "include_hidden": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include hidden objects and objects on hidden layers."
+    }
+  },
   "additionalProperties": false
 }
