@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gh_set_preview_enabled.json",
+  "title": "gh_set_preview_enabled",
+  "description": "Switch the preview of the whole Grasshopper definition on or off. Per-object preview settings stay as they are.",
+  "type": "object",
+  "properties": {
+    "enabled": { "type": "boolean", "description": "false draws no preview; true restores the mode it had before." }
+  },
+  "required": ["enabled"],
+  "additionalProperties": false
+}

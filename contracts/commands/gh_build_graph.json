@@ -38,7 +38,7 @@
           "nickname": { "type": "string", "minLength": 1 },
           "role": { "type": "string", "minLength": 1 },
           "value": {
-            "description": "Initial value. Number Slider takes a number, Boolean Toggle a boolean, Panel a string, Value List an item name or index. A floating parameter (Integer, Number, Text, Boolean, Point, Vector, Plane) takes its data, or a list for several items. Refused on a component with inputs: set those with values."
+            "description": "Initial value. Number Slider takes a number, Boolean Toggle a boolean, Panel a string, Value List an item name or index. A floating parameter (Integer, Number, Text, Boolean, Point, Vector, Plane) takes its data, or a list for several items. A Curve, Brep, Surface, Mesh or Geometry parameter takes a Rhino object, {\"kind\": \"rhino_id\", \"id\": \"<guid>\"} or a list of them, and copies its geometry. Refused on a component with inputs: set those with values."
           },
           "min": {
             "type": "number",
@@ -192,20 +192,38 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "mode": { "type": "string", "enum": ["only", "show", "hide"] },
+        "mode": {
+          "type": "string",
+          "enum": ["only", "exclude", "show", "hide", "all", "none"],
+          "description": "only and exclude hide or show everything in scope except targets; all and none act on the whole scope; show and hide change targets only."
+        },
         "targets": {
           "type": "array",
           "items": { "$ref": "#/$defs/selector" },
           "minItems": 1
         },
         "scope": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/selector" },
-          "minItems": 1
+          "description": "Default graph: the objects with the graph_id, or the ones this call touched when there are none.",
+          "oneOf": [
+            { "type": "string", "enum": ["graph", "touched", "document"] },
+            { "type": "array", "items": { "$ref": "#/$defs/selector" }, "minItems": 1 }
+          ]
         },
-        "graph_id": { "type": "string", "minLength": 1 }
+        "graph_id": { "type": "string", "minLength": 1 },
+        "auto_disable": {
+          "description": "Hides noisy previews in scope after the solve; targets are never hidden.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "output_types": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "max_items": { "type": "integer", "minimum": 1 }
+          }
+        }
       },
-      "required": ["mode", "targets"]
+      "required": ["mode"],
+      "if": { "properties": { "mode": { "enum": ["all", "none"] } } },
+      "then": { "properties": { "targets": false } },
+      "else": { "required": ["targets"] }
     },
     "group": {
       "type": "object",
@@ -245,7 +263,7 @@
           "description": "Object to write to: alias from components (preferred), persisted alias, Grasshopper instance GUID, or nickname. This selects the object, not its input port."
         },
         "value": {
-          "description": "Value to apply. A control target sets itself: slider numbers (with optional min/max/decimals), toggle booleans, panel strings, value-list item name or index, floating-parameter data or list. A component input target writes into the input chosen by input_name/input_index and replaces its existing sources."
+          "description": "Value to apply. A control target sets itself: slider numbers (with optional min/max/decimals), toggle booleans, panel strings, value-list item name or index, floating-parameter data or list. A component input target writes into the input chosen by input_name/input_index and replaces its existing sources. A Curve, Brep, Surface, Mesh or Geometry parameter takes a Rhino object, {\"kind\": \"rhino_id\", \"id\": \"<guid>\"} or a list of them, and copies its geometry."
         },
         "input_index": {
           "type": "integer",

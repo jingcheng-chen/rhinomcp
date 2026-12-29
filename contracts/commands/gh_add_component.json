@@ -22,7 +22,7 @@
       "default": [0, 0]
     },
     "nickname": { "type": "string", "minLength": 1 },
-    "value": {},
+    "value": { "description": "Initial value of a control or floating parameter. A Curve, Brep, Surface, Mesh or Geometry parameter takes a Rhino object, {\"kind\": \"rhino_id\", \"id\": \"<guid>\"} or a list of them, and copies its geometry." },
     "min": { "type": "number" },
     "max": { "type": "number" },
     "decimals": { "type": "integer", "minimum": 0, "maximum": 12 },

@@ -55,3 +55,25 @@ def gh_expire_solution(
     if component_ids:
         params["component_ids"] = component_ids
     return send_grasshopper_command("gh_expire_solution", params)
+
+
+@mcp.tool(
+    title="Switch Grasshopper preview",
+    annotations=ToolAnnotations(
+        title="Switch Grasshopper preview",
+        read_only_hint=False,
+        destructive_hint=False,
+        open_world_hint=False,
+    ),
+)
+def gh_set_preview_enabled(
+    ctx: Context,
+    enabled: bool,
+) -> Dict[str, Any]:
+    """Switch the preview of the whole Grasshopper definition on or off.
+
+    Switch it off before a heavy solve, so Rhino does not draw every step, and
+    on again to get the previous mode back. Per-object preview settings and
+    outputs stay as they are; use preview_policy to choose single objects.
+    """
+    return send_grasshopper_command("gh_set_preview_enabled", {"enabled": enabled})

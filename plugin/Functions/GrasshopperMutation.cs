@@ -52,7 +52,7 @@ public partial class RhinoMCPFunctions
         var opResults = new JArray();
         bool forceRecompute = false;
         JObject layoutResult = null;
-        JObject previewResult = null;
+        GhPreviewPolicyRun previewPolicy = null;
         JObject verification = null;
         JArray groups = null;
 
@@ -311,7 +311,10 @@ public partial class RhinoMCPFunctions
                         break;
 
                     default:
-                        throw new ArgumentException($"Unsupported gh_mutate_graph operation '{op}'.");
+                        throw McpException.InvalidArgumentError(
+                            $"Unknown gh_mutate_graph operation '{op}'.",
+                            "Use create, connect, set, update, disconnect, delete or recompute. " +
+                            "set writes a value; update changes nickname, position, preview, enabled, role or Panel options.");
                 }
             }
 
@@ -353,7 +356,7 @@ public partial class RhinoMCPFunctions
                 }
             }
 
-            previewResult = ApplyPreviewPolicy(doc, aliases, parameters["preview_policy"] as JObject, touched, graphId);
+            previewPolicy = ApplyPreviewPolicy(doc, aliases, parameters["preview_policy"] as JObject, touched, graphId);
 
             int createdComponentCount = created.Count(o => o is IGH_Component || o is IGH_Param);
             int createdGroupCount = created.Count(o => o is GH_Group);
@@ -378,6 +381,7 @@ public partial class RhinoMCPFunctions
                 solutionStopwatch.Stop();
                 solutionDurationMs = solutionStopwatch.ElapsedMilliseconds;
             }
+            HideNoisyPreviews(doc, previewPolicy);
 
             var verificationStopwatch = Stopwatch.StartNew();
             verification = VerifyGrasshopperOutputs(doc, aliases, parameters["verify"] as JObject);
@@ -420,7 +424,7 @@ public partial class RhinoMCPFunctions
                 ["operations"] = opResults,
                 ["groups"] = groups,
                 ["layout"] = layoutResult,
-                ["preview_policy"] = previewResult,
+                ["preview_policy"] = PreviewPolicyToJson(doc, previewPolicy),
                 ["verification"] = verification,
                 ["diagnostics"] = BuildGrasshopperDiagnostics(summaryObjects),
                 ["visibility"] = GrasshopperVisibilityState(doc),
@@ -432,6 +436,7 @@ public partial class RhinoMCPFunctions
         {
             if (rollbackOnError)
             {
+                previewPolicy?.Restore();
                 foreach (var added in addedConnections.AsEnumerable().Reverse())
                 {
                     if (added.Input.Sources.Contains(added.Output))

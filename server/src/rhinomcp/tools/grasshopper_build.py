@@ -11,6 +11,10 @@ from typing_extensions import TypedDict
 
 from rhinomcp.server import mcp
 from rhinomcp.tools._grasshopper_common import JsonValue, send_grasshopper_command
+from rhinomcp.tools._grasshopper_preview_policy import (
+    PreviewPolicy,
+    normalize_preview_policy,
+)
 
 
 class _ValueUpdateRequired(TypedDict):
@@ -32,6 +36,9 @@ class _ValueUpdateRequired(TypedDict):
                 "Value to apply. A control target sets itself (slider numbers "
                 "with optional min/max/decimals, toggle booleans, panel strings, "
                 "value-list item name or index, floating-parameter data or list). "
+                "A Curve, Brep, Surface, Mesh or Geometry parameter or input takes "
+                'a Rhino object: {"kind": "rhino_id", "id": "<guid>"} or a list of '
+                "them. "
                 "A component target writes into the input chosen by "
                 "input_name/input_index and replaces its existing sources."
             )
@@ -112,7 +119,7 @@ def gh_build_graph(
     connections: Optional[List[Dict[str, Any]]] = None,
     values: Optional[List[ValueUpdate]] = None,
     preview_updates: Optional[Dict[str, Any]] = None,
-    preview_policy: Optional[Dict[str, Any]] = None,
+    preview_policy: Optional[PreviewPolicy] = None,
     groups: Optional[List[Dict[str, Any]]] = None,
     layout: Optional[Dict[str, Any]] = None,
     graph_id: Optional[str] = None,
@@ -130,7 +137,9 @@ def gh_build_graph(
     components by persisted alias, Grasshopper instance GUID, or nickname.
 
     Number Slider components support value/min/max/decimals. A floating
-    parameter such as Integer, Number or Text takes its data in value.
+    parameter such as Integer, Number or Text takes its data in value; a
+    Curve, Brep, Surface or Mesh one takes {"kind": "rhino_id", "id": "<guid>"}
+    and copies that Rhino object's geometry.
     Components with inputs refuse a component-level value: set their inputs
     with values entries or wires.
 
@@ -181,7 +190,7 @@ def gh_build_graph(
     if preview_updates is not None:
         params["preview_updates"] = preview_updates
     if preview_policy is not None:
-        params["preview_policy"] = preview_policy
+        params["preview_policy"] = normalize_preview_policy(preview_policy)
     if groups is not None:
         params["groups"] = groups
     if layout is not None:

@@ -122,7 +122,7 @@ public partial class RhinoMCPFunctions
     /// not used: it also counts objects that were deleted but are still undoable,
     /// so it over-reports until the undo history is cleared.
     /// </summary>
-    private int CountActiveObjects(RhinoDoc doc)
+    private static int CountActiveObjects(RhinoDoc doc)
     {
         int count = 0;
         foreach (var obj in doc.Objects) count++;

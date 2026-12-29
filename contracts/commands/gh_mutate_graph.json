@@ -104,7 +104,7 @@
         "role": { "type": "string", "minLength": 1 },
         "graph_id": { "type": "string", "minLength": 1 },
         "value": {
-          "description": "Value to apply for set/create/upsert-style control operations. Sliders accept numbers; toggles accept booleans; panels accept strings."
+          "description": "Value to apply for set/create/upsert-style control operations. Sliders accept numbers; toggles accept booleans; panels accept strings. A Curve, Brep, Surface, Mesh or Geometry parameter takes a Rhino object, {\"kind\": \"rhino_id\", \"id\": \"<guid>\"} or a list of them, and copies its geometry."
         },
         "min": { "type": "number", "description": "Number Slider minimum." },
         "max": { "type": "number", "description": "Number Slider maximum." },
@@ -138,12 +138,34 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "mode": { "type": "string", "enum": ["only", "show", "hide"] },
+        "mode": {
+          "type": "string",
+          "enum": ["only", "exclude", "show", "hide", "all", "none"],
+          "description": "only and exclude hide or show everything in scope except targets; all and none act on the whole scope; show and hide change targets only."
+        },
         "targets": { "$ref": "#/$defs/selectors" },
-        "scope": { "$ref": "#/$defs/selectors" },
-        "graph_id": { "type": "string", "minLength": 1 }
+        "scope": {
+          "description": "Default graph: the objects with the graph_id, or the ones this call touched when there are none.",
+          "oneOf": [
+            { "type": "string", "enum": ["graph", "touched", "document"] },
+            { "$ref": "#/$defs/selectors" }
+          ]
+        },
+        "graph_id": { "type": "string", "minLength": 1 },
+        "auto_disable": {
+          "description": "Hides noisy previews in scope after the solve; targets are never hidden.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "output_types": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "max_items": { "type": "integer", "minimum": 1 }
+          }
+        }
       },
-      "required": ["mode", "targets"]
+      "required": ["mode"],
+      "if": { "properties": { "mode": { "enum": ["all", "none"] } } },
+      "then": { "properties": { "targets": false } },
+      "else": { "required": ["targets"] }
     },
     "group": {
       "type": "object",

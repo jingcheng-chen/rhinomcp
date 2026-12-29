@@ -490,6 +490,7 @@ the three chained, with the results to expect.
 | `gh_connect_components` / `gh_disconnect_components`                  | Wire or unwire parameters                         |
 | `gh_set_parameter_value` / `gh_get_parameter_value`                   | Drive inputs, read outputs                        |
 | `gh_run_solution` / `gh_expire_solution`                              | Solve or expire the solution                      |
+| `gh_set_preview_enabled`                                              | Switch the whole definition's preview on or off   |
 | `gh_build_graph` / `gh_mutate_graph`                                  | Build or mutate a whole graph in one batched call |
 | `gh_get_graph` / `gh_clear_graph`                                     | Inspect or clear objects by graph id              |
 | `gh_bake`                                                             | Add an output's geometry to the Rhino document    |

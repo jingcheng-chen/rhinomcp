@@ -89,7 +89,8 @@
             "gh_update_component",
             "gh_clear_canvas",
             "gh_save_document",
-            "gh_bake"
+            "gh_bake",
+            "gh_set_preview_enabled"
           ]
         },
         "params": {

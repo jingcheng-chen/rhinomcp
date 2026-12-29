@@ -29,12 +29,19 @@ def gh_set_parameter_value(
     max: Optional[float] = None,
     decimals: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Set a slider, toggle, panel, value list, or regular input parameter value.
+    """Set one Grasshopper slider, toggle, panel, value list or component input.
+
+    For several edits at once use gh_mutate_graph with op "set".
 
     Select the input by input_name or by input_index. input_name matches the
     input's name or nickname; the nickname argument selects the component. When
     input_name is given it takes precedence and input_index is not sent;
     otherwise input_index selects the input (default 0).
+
+    value is a number, boolean, text, point, vector or plane. A Curve, Brep,
+    Surface, Mesh or Geometry input takes Rhino objects: {"kind": "rhino_id",
+    "id": "<guid>"} or a list of them. Their geometry is copied, so a later
+    change to the object does not reach the definition.
     """
     params: Dict[str, Any] = {"value": value}
     if input_name:
@@ -76,6 +83,10 @@ def gh_get_parameter_value(
     Select the output by output_name or by output_index. When output_name is
     given it takes precedence and output_index is not sent; otherwise
     output_index selects the output (default 0).
+
+    The first 10 geometry items carry checks: bbox and is_valid, plus volume and
+    naked edges for a Brep, area for a surface, planarity and degree for a
+    curve. Later items carry the short form only.
     """
     params: Dict[str, Any] = {"max_items": max_items}
     if output_name:

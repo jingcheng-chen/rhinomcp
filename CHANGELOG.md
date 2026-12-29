@@ -51,6 +51,28 @@ parameters it does not know.
   and only then moves it into place, and it keeps an existing file unless
   `overwrite` is true. The open definition keeps its path and its unsaved
   changes.
+- A Grasshopper Curve, Brep, Surface, Mesh or Geometry input takes Rhino
+  objects as its value: `{"kind": "rhino_id", "id": "<guid>"}` or a list of
+  them, in `gh_set_parameter_value`, `gh_add_component`, `gh_build_graph` and
+  `gh_mutate_graph`. The geometry is copied, and a trimmed face stays trimmed.
+  A value of the wrong kind is refused before the input or its wires change.
+- `preview_policy` in `gh_build_graph` and `gh_mutate_graph` has three more
+  modes: `exclude`, `all` and `none`. `scope` also takes `graph`, `touched` or
+  `document`, and `auto_disable` hides objects with many items or a given
+  output type once the graph is solved. A policy whose scope is empty is
+  refused; `only` used to show its targets there and hide nothing. A rolled
+  back call restores the previews it changed.
+- `gh_set_preview_enabled` switches the preview of the whole definition off and
+  on, for a heavy solve. The `visibility` block of the Grasshopper tools says
+  when it is off. Its `rhino_document_object_count` no longer includes deleted
+  objects that can still be undone.
+- `gh_get_parameter_value` and the output checks of `gh_mutate_graph` describe
+  geometry well enough to accept it: bounding box and validity, volume and
+  naked edges of a Brep, area of a surface, planarity and degree of a curve.
+  Only the first 10 items are measured. `expect_solid` and `expect_all_solid`
+  no longer fail on the output of a box component.
+- `gh_mutate_graph` lists its operations, and an unknown one is answered with
+  that list.
 
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 

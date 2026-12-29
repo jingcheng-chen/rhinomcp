@@ -282,6 +282,7 @@ that have different heights."_
 | `gh_connect_components` / `gh_disconnect_components`                  | 连接或断开参数               |
 | `gh_set_parameter_value` / `gh_get_parameter_value`                   | 驱动输入、读取输出           |
 | `gh_run_solution` / `gh_expire_solution`                              | 触发或过期解算               |
+| `gh_set_preview_enabled`                                              | 打开或关闭整个定义的预览     |
 | `gh_build_graph` / `gh_mutate_graph`                                  | 一次批量调用构建或修改整张图 |
 | `gh_get_graph` / `gh_clear_graph`                                     | 按图 id 检视或清除对象       |
 | `gh_bake`                                                             | 将输出的几何体烘焙到 Rhino 文档 |

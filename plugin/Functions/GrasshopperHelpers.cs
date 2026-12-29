@@ -147,9 +147,10 @@ public partial class RhinoMCPFunctions
         int previewEnabledCount = doc?.Objects
             .OfType<IGH_PreviewObject>()
             .Count(o => !o.Hidden) ?? 0;
-        int rhinoObjectCount = RhinoDoc.ActiveDoc?.Objects.Count ?? 0;
+        int rhinoObjectCount = RhinoDoc.ActiveDoc is { } rhinoDoc ? CountActiveObjects(rhinoDoc) : 0;
         bool canvasOpen = canvas != null;
         bool activeCanvasDocument = doc != null && canvas?.Document == doc;
+        bool previewSwitchedOff = doc?.PreviewMode == GH_PreviewMode.Disabled;
 
         string note = null;
         if (!canvasOpen)
@@ -159,6 +160,10 @@ public partial class RhinoMCPFunctions
         else if (!activeCanvasDocument)
         {
             note = "Grasshopper editor is open, but this document is not the active canvas document.";
+        }
+        else if (previewSwitchedOff)
+        {
+            note = "The Grasshopper preview is switched off for the whole definition. Turn it on with gh_set_preview_enabled.";
         }
         else if (previewCapableCount > 0 && previewEnabledCount == 0)
         {
@@ -173,6 +178,7 @@ public partial class RhinoMCPFunctions
         {
             ["canvas_open"] = canvasOpen,
             ["active_canvas_document"] = activeCanvasDocument,
+            ["preview_switched_off"] = previewSwitchedOff,
             ["preview_capable_object_count"] = previewCapableCount,
             ["preview_enabled_object_count"] = previewEnabledCount,
             ["preview_disabled_object_count"] = Math.Max(0, previewCapableCount - previewEnabledCount),
