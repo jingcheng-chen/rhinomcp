@@ -40,6 +40,17 @@ parameters it does not know.
 - `get_context` and `get_document_summary` report `hidden_object_count`:
   objects that are hidden or on a hidden layer, which `object_count` and the
   bounding box leave out.
+- `gh_bake` adds what one Grasshopper output holds to the Rhino document, as
+  one undo step: every item of a list or data tree, on a given layer, with a
+  name and an optional color. It bakes whatever Grasshopper itself can bake,
+  points and SubDs included. Null and invalid items are skipped and counted.
+  An output that holds numbers or other data is refused before anything is
+  added.
+- `gh_save_document` saves a copy of the open definition to a `.gh` file. Like
+  `save_document_copy` it writes beside the destination, reads the file back
+  and only then moves it into place, and it keeps an existing file unless
+  `overwrite` is true. The open definition keeps its path and its unsaved
+  changes.
 
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 

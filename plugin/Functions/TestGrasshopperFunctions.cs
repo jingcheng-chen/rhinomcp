@@ -521,6 +521,88 @@ public partial class RhinoMCPFunctions
                 }
             });
 
+            Record("gh_bake", () =>
+            {
+                var rhinoDoc = RhinoDoc.ActiveDoc;
+                var graph = GhBuildGraph(new JObject
+                {
+                    ["graph_id"] = "MCPTestBake",
+                    ["components"] = new JArray
+                    {
+                        new JObject { ["alias"] = "bake_box", ["component_name"] = "Center Box" },
+                        new JObject { ["alias"] = "bake_parts", ["component_name"] = "Deconstruct Brep" },
+                        new JObject { ["alias"] = "bake_group", ["component_name"] = "Group" },
+                        new JObject { ["alias"] = "bake_numbers", ["component_name"] = "Series" }
+                    },
+                    ["connections"] = new JArray
+                    {
+                        new JObject { ["source"] = "bake_box", ["target"] = "bake_parts" },
+                        new JObject { ["source"] = "bake_box", ["target"] = "bake_group" }
+                    }
+                });
+                foreach (var alias in ((JObject)graph["aliases"]).Properties()) createdIds.Add(alias.Value.ToString());
+
+                int before = CountActiveObjects(rhinoDoc);
+                string layer = rhinoDoc.Layers.CurrentLayer.FullPath;
+                var baked = new List<Guid>();
+                try
+                {
+                    // Outputs of each kind: 12 curves, 8 points, one brep, one group of one.
+                    foreach (var (component, output, count) in new[]
+                    {
+                        ("bake_parts", "Edges", 12), ("bake_parts", "Vertices", 8),
+                        ("bake_box", "Box", 1), ("bake_group", "Group", 1)
+                    })
+                    {
+                        var result = GhBake(new JObject
+                        {
+                            ["nickname"] = component, ["output_name"] = output, ["layer"] = layer
+                        });
+                        baked.AddRange(result["created_ids"].Select(id => Guid.Parse(id.ToString())));
+                        if (result["baked_count"].ToObject<int>() != count)
+                            throw new InvalidOperationException($"{output}: baked {result["baked_count"]} objects, expected {count}.");
+                    }
+                    if (CountActiveObjects(rhinoDoc) != before + 22)
+                        throw new InvalidOperationException("gh_bake reported other objects than it added.");
+
+                    bool refused = false;
+                    try { GhBake(new JObject { ["nickname"] = "bake_numbers", ["layer"] = layer }); }
+                    catch (McpException) { refused = true; }
+                    if (!refused || CountActiveObjects(rhinoDoc) != before + 22)
+                        throw new InvalidOperationException("gh_bake did not refuse an output that holds numbers.");
+                }
+                finally
+                {
+                    foreach (var id in baked) rhinoDoc.Objects.Delete(id, true);
+                }
+            });
+
+            Record("gh_save_document", () =>
+            {
+                var definition = GetActiveGrasshopperDocument();
+                string pathBefore = definition.FilePath;
+                bool modifiedBefore = definition.IsModified;
+                string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"rhinomcp-test-{Guid.NewGuid():N}.gh");
+                try
+                {
+                    var saved = GhSaveDocument(new JObject { ["path"] = path });
+                    if (!System.IO.File.Exists(path) || saved["object_count"]?.ToObject<int>() != definition.ObjectCount)
+                        throw new InvalidOperationException("gh_save_document did not save the whole definition.");
+                    if (definition.FilePath != pathBefore || definition.IsModified != modifiedBefore)
+                        throw new InvalidOperationException("gh_save_document changed the open definition.");
+
+                    bool refused = false;
+                    try { GhSaveDocument(new JObject { ["path"] = path }); }
+                    catch (McpException) { refused = true; }
+                    if (!refused)
+                        throw new InvalidOperationException("gh_save_document replaced a file without overwrite.");
+                }
+                finally
+                {
+                    System.IO.File.Delete(path);
+                }
+            });
+
             Record("gh_mutate_graph_fail_on_verification_error", () =>
             {
                 bool threw = false;

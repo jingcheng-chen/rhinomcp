@@ -416,6 +416,10 @@ def test_new_commands():
         ("commands/gh_get_parameter_value.json", {"instance_id": GUID, "output_index": 0, "max_items": 10}),
         ("commands/gh_update_component.json", {"instance_id": GUID, "new_nickname": "Radius2", "position": [100, 200], "preview": False}),
         ("commands/gh_clear_canvas.json", {"include_groups": True, "recompute": False}),
+        ("commands/gh_bake.json", {"instance_id": GUID, "output_index": 0, "layer": "Default"}),
+        ("commands/gh_bake.json", {"nickname": "Ribs", "output_name": "C", "layer": "Level 1::Ribs", "name": "Rib", "color": [200, 40, 0]}),
+        ("commands/gh_save_document.json", {"path": "/Users/ada/Models/ribs.gh"}),
+        ("commands/gh_save_document.json", {"path": "C:\\Models\\ribs.GH", "overwrite": True}),
         ("commands/undo.json", {}),
         ("commands/undo.json", {"steps": 3}),
         ("commands/redo.json", {}),
@@ -1043,6 +1047,11 @@ def test_invalid_examples():
         ("commands/gh_get_parameter_value.json", {"nickname": "Radius", "output_index": -1}, "gh_get_parameter_value negative output"),
         ("commands/gh_update_component.json", {"instance_id": "12345678-1234-1234-1234-123456789012"}, "gh_update_component no updates"),
         ("commands/gh_clear_canvas.json", {"confirm": True}, "gh_clear_canvas unknown field"),
+        ("commands/gh_bake.json", {"nickname": "Ribs"}, "gh_bake missing layer"),
+        ("commands/gh_bake.json", {"layer": "Default"}, "gh_bake missing component"),
+        ("commands/gh_bake.json", {"nickname": "Ribs", "layer": "Default", "color": [1, 2]}, "gh_bake short color"),
+        ("commands/gh_save_document.json", {"path": "/Users/ada/Models/ribs.ghx"}, "gh_save_document other extension"),
+        ("commands/gh_save_document.json", {"overwrite": True}, "gh_save_document missing path"),
     ]
 
     all_rejected = True
@@ -1202,6 +1211,7 @@ def test_protocol_envelope():
         "gh_build_graph", "gh_mutate_graph", "gh_add_component", "gh_delete_component", "gh_layout_components", "gh_connect_components",
         "gh_disconnect_components", "gh_set_parameter_value",
         "gh_get_parameter_value", "gh_update_component", "gh_clear_canvas",
+        "gh_bake", "gh_save_document",
     ]
 
     all_passed = True

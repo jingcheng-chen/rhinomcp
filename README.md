@@ -492,6 +492,8 @@ the three chained, with the results to expect.
 | `gh_run_solution` / `gh_expire_solution`                              | Solve or expire the solution                      |
 | `gh_build_graph` / `gh_mutate_graph`                                  | Build or mutate a whole graph in one batched call |
 | `gh_get_graph` / `gh_clear_graph`                                     | Inspect or clear objects by graph id              |
+| `gh_bake`                                                             | Add an output's geometry to the Rhino document    |
+| `gh_save_document`                                                    | Save a verified `.gh` copy to a path on the Rhino host |
 
 </details>
 

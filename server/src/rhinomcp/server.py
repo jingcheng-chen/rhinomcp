@@ -52,20 +52,24 @@ LONG_RUNNING_COMMANDS = frozenset(
         "gh_run_solution",
         "gh_expire_solution",
         "gh_set_parameter_value",
+        # Solves what is out of date, then adds one object per item.
+        "gh_bake",
         # Reads, but queues behind the change it is asked about.
         "get_last_change_result",
         # Writes and reads back the whole document.
         "save_document_copy",
+        "gh_save_document",
         # Up to 1000 copies, or 200 planes through every source.
         "array_linear",
         "contour_curves",
     }
 )
 RECOVERY_COMMAND = "get_last_change_result"
-# Writes a file but leaves the document alone, so the plugin does not keep its
-# answer as a last change result. It is also absent from READONLY_RETRY_COMMANDS:
-# a retried save without overwrite would be refused by its own first file.
-SAVE_COPY_COMMAND = "save_document_copy"
+# These write a file but leave the document alone, so the plugin does not keep
+# their answer as a last change result. They are also absent from
+# READONLY_RETRY_COMMANDS: a retried save without overwrite would be refused by
+# its own first file.
+SAVE_COPY_COMMANDS = ("save_document_copy", "gh_save_document")
 # Opt-in perception: when enabled, every mutating command carries an
 # `include_delta` flag on the envelope, and the plugin attaches a `_delta` block
 # (created_ids / deleted_ids / count_before / count_after) to the result so a
@@ -248,6 +252,8 @@ COMMANDS_SINCE: Dict[str, str] = {
     "extrude_profile": "0.5.3",
     "array_linear": "0.5.3",
     "contour_curves": "0.5.3",
+    "gh_save_document": "0.5.5",
+    "gh_bake": "0.5.5",
 }
 PLUGIN_UPDATE_ADVICE = (
     "Update rhinomcp in Rhino's Package Manager (Tools > Package Manager > "
@@ -350,7 +356,7 @@ def timeout_guidance(command_type: str, can_recover: bool = False) -> str:
             "Rhino may still be busy with an earlier command. This command "
             "only reads, so repeating it is safe."
         )
-    if command_type == SAVE_COPY_COMMAND:
+    if command_type in SAVE_COPY_COMMANDS:
         return (
             "The outcome is unknown, not a failure: Rhino keeps writing after "
             "the server stops waiting. A save does not change the document, so "

@@ -546,6 +546,7 @@ commands and 27 Grasshopper commands.
 | Parameters and data   | `gh_set_parameter_value`, `gh_get_parameter_value`                                                                                                |
 | Solutions             | `gh_run_solution`, `gh_expire_solution`                                                                                                           |
 | Batch graph workflows | `gh_build_graph`, `gh_mutate_graph`, `gh_get_graph`, `gh_clear_graph`                                                                             |
+| Bake and save         | `gh_bake`, `gh_save_document`                                                                                                                     |
 
 ## Grasshopper Implementation
 
