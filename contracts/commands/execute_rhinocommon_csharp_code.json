@@ -9,8 +9,24 @@
       "type": "string",
       "minLength": 1,
       "description": "C# code to compile and execute. Globals: doc (RhinoDoc), output (StringBuilder)."
+    },
+    "validate_only": {
+      "type": "boolean",
+      "default": false,
+      "description": "Compile and return diagnostics without executing the script."
+    },
+    "rollback_on_error": {
+      "type": "boolean",
+      "default": false,
+      "description": "Undo the script's undo record if it fails."
+    },
+    "parameters": {
+      "type": "object",
+      "description": "Optional JSON parameter object exposed as globals.parameters to C# scripts/feature templates."
     }
   },
-  "required": ["code"],
+  "required": [
+    "code"
+  ],
   "additionalProperties": false
 }

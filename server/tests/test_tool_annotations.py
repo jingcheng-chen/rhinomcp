@@ -36,6 +36,8 @@ DESTRUCTIVE = {
     "gh_delete_component",
     # With overwrite it replaces a file on the Rhino host.
     "save_document_copy",
+    "delete_feature",
+    "run_feature",
 }
 
 

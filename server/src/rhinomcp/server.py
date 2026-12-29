@@ -142,6 +142,7 @@ READONLY_RETRY_COMMANDS = {
     "get_selected_objects_info",
     "get_document_summary",
     "get_context",
+    "get_connection_diagnostics",
     "get_objects",
     "get_last_change_result",
     "capture_viewport",
@@ -366,6 +367,8 @@ def timeout_guidance(command_type: str, can_recover: bool = False) -> str:
 
 ERROR_CODES = (
     "invalid_argument",
+    "bridge_unreachable",
+    "bridge_not_rhinomcp",
     "not_found",
     "unsupported",
     "rhino_error",

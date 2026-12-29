@@ -4,6 +4,17 @@ Server and plugin share one version. Update them together: the server sends
 commands the matching plugin understands, and an older plugin silently ignores
 parameters it does not know.
 
+## 0.5.5 — unreleased
+
+- `execute_rhinocommon_csharp_code` accepts `validate_only` and `rollback_on_error`,
+  returns structured compile/runtime errors with script line numbers and optional
+  JSON `parameters`; parameterized features can be saved/listed/read/run/deleted
+  with `save_feature`, `list_features`, `get_feature`, `run_feature`,
+  `delete_feature`.
+- `get_connection_diagnostics` exposes bounded read-only bridge diagnostics as
+  an MCP tool; `bridge_unreachable` / `bridge_not_rhinomcp` error codes are
+  retained. Start Rhino's bridge with `mcpstart` or `/runscript="_mcpstart"`.
+
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 
 Fixes for calls that failed or hung. The two `all` selectors work again in a

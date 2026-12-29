@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
 using Microsoft.CodeAnalysis.Scripting;
 using Newtonsoft.Json.Linq;
@@ -27,6 +30,12 @@ public class CSharpScriptGlobals
     /// StringBuilder to capture output (use output.AppendLine("..."))
     /// </summary>
     public StringBuilder output { get; set; }
+
+    /// <summary>
+    /// Optional JSON parameter object supplied by MCP feature templates.
+    /// Scripts read parameters["name"] instead of receiving string-interpolated code.
+    /// </summary>
+    public JObject parameters { get; set; }
 }
 
 public partial class RhinoMCPFunctions
@@ -73,7 +82,10 @@ public partial class RhinoMCPFunctions
                     "Rhino.Geometry",
                     "Rhino.DocObjects",
                     "Rhino.Commands"
-                );
+                )
+                .WithEmitDebugInformation(true)
+                .WithFileEncoding(Encoding.UTF8)
+                .WithFilePath("rhinomcp_script.csx");
 
             _scriptOptionsInitialized = true;
             return _scriptOptions;
@@ -121,14 +133,33 @@ public partial class RhinoMCPFunctions
         }
 
         var output = new StringBuilder();
+        bool validateOnly = OptionalBool(parameters, "validate_only", false);
+        string wrappedCode = "#line 1 \"rhinomcp_script.csx\"\n" + code;
 
         try
         {
+            if (validateOnly)
+            {
+                var parsed = CSharpScript.Create(wrappedCode, GetScriptOptions(), typeof(CSharpScriptGlobals));
+                var diagnostics = parsed.Compile();
+                var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).ToList();
+                return new JObject
+                {
+                    ["success"] = errors.Count == 0,
+                    ["valid"] = errors.Count == 0,
+                    ["phase"] = "compile",
+                    ["validate_only"] = true,
+                    ["diagnostics"] = new JArray(errors),
+                    ["message"] = errors.Count == 0 ? "Script compiled successfully; nothing was executed." : "Compilation failed."
+                };
+            }
+
             // Create the globals object that scripts can access
             var globals = new CSharpScriptGlobals
             {
                 doc = doc,
-                output = output
+                output = output,
+                parameters = parameters["parameters"] as JObject ?? new JObject()
             };
 
             // Get cached script options
@@ -136,7 +167,7 @@ public partial class RhinoMCPFunctions
 
             // Execute the script synchronously (we're already on the UI thread)
             var task = CSharpScript.EvaluateAsync(
-                code,
+                wrappedCode,
                 scriptOptions,
                 globals,
                 typeof(CSharpScriptGlobals)
@@ -155,71 +186,70 @@ public partial class RhinoMCPFunctions
         catch (AggregateException ae)
         {
             // Unwrap aggregate exceptions to get the real error
-            var innerException = ae.InnerException;
-            var errorMessage = FormatScriptError(innerException ?? ae, code);
-
-            return new JObject
-            {
-                ["success"] = false,
-                ["output"] = output.ToString(),
-                ["message"] = errorMessage
-            };
+            var innerException = ae.InnerException ?? ae;
+            return BuildScriptError("runtime", innerException, output.ToString(), code);
         }
         catch (CompilationErrorException ce)
         {
-            // Format compilation errors nicely
             var errors = new StringBuilder();
             errors.AppendLine("Compilation failed:");
             foreach (var diagnostic in ce.Diagnostics)
             {
                 errors.AppendLine($"  {diagnostic}");
             }
-
+            var diagnosticErrors = ce.Diagnostics.Select(d => d.ToString()).ToList();
+            int? firstLine = null;
+            var firstError = ce.Diagnostics.FirstOrDefault();
+            if (firstError != null && firstError.Location.IsInSource)
+                firstLine = firstError.Location.GetLineSpan().StartLinePosition.Line + 1;
             return new JObject
             {
                 ["success"] = false,
+                ["phase"] = "compile",
+                ["line"] = firstLine,
+                ["column"] = null,
+                ["code_frame"] = null,
+                ["error_type"] = "CompilationErrorException",
+                ["diagnostics"] = new JArray(diagnosticErrors),
+                ["retryable"] = false,
+                ["rollback_status"] = "not_started",
                 ["output"] = output.ToString(),
                 ["message"] = errors.ToString()
             };
         }
         catch (Exception e)
         {
-            var errorMessage = FormatScriptError(e, code);
-
-            return new JObject
-            {
-                ["success"] = false,
-                ["output"] = output.ToString(),
-                ["message"] = errorMessage
-            };
+            return BuildScriptError("runtime", e, output.ToString(), code);
         }
     }
 
-    /// <summary>
-    /// Format a script error with helpful context
-    /// </summary>
-    private string FormatScriptError(Exception e, string code)
+    private static JObject BuildScriptError(string phase, Exception error, string output, string code)
     {
-        var sb = new StringBuilder();
-        sb.AppendLine($"Script execution failed: {e.GetType().Name}");
-        sb.AppendLine($"Message: {e.Message}");
-
-        // Check for compilation errors
-        if (e is CompilationErrorException ce)
+        int? line = ExtractScriptLine(error);
+        return new JObject
         {
-            sb.AppendLine("Compilation errors:");
-            foreach (var diagnostic in ce.Diagnostics)
-            {
-                sb.AppendLine($"  {diagnostic}");
-            }
-        }
+            ["success"] = false,
+            ["phase"] = phase,
+            ["line"] = line,
+            ["column"] = null,
+            ["code_frame"] = null,
+            ["error_type"] = error.GetType().Name,
+            ["error_message"] = error.Message,
+            ["retryable"] = false,
+            ["rollback_status"] = "manual_undo",
+            ["output"] = output,
+            ["message"] = $"Script {phase} error at line {(line?.ToString() ?? "unknown")}: {error.GetType().Name}: {error.Message}\nThe command is one undo step; call undo to reverse document changes if needed. File/network/process side effects are not undone."
+        };
+    }
 
-        // Add inner exception details if present
-        if (e.InnerException != null)
+    private static int? ExtractScriptLine(Exception error)
+    {
+        for (var e = error; e != null; e = e.InnerException)
         {
-            sb.AppendLine($"Inner exception: {e.InnerException.Message}");
+            if (string.IsNullOrEmpty(e.StackTrace)) continue;
+            var match = Regex.Match(e.StackTrace, @"rhinomcp_script\.csx:line (\d+)");
+            if (match.Success && int.TryParse(match.Groups[1].Value, out var line)) return line;
         }
-
-        return sb.ToString();
+        return null;
     }
 }

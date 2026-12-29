@@ -739,6 +739,24 @@ namespace RhinoMCPPlugin
             try
             {
                 JObject result = entry.Handler(parameters);
+                if (cmdType == "execute_rhinocommon_csharp_code"
+                    && parameters["rollback_on_error"]?.ToObject<bool>() == true
+                    && result?["success"]?.ToObject<bool>() == false)
+                {
+                    if (record != 0)
+                    {
+                        doc.EndUndoRecord(record);
+                        record = 0;
+                        bool undone = doc.Undo();
+                        result["rolled_back"] = undone;
+                        result["rollback_status"] = undone ? "rolled_back" : "unavailable";
+                    }
+                    else
+                    {
+                        result["rolled_back"] = false;
+                        result["rollback_status"] = "unavailable";
+                    }
+                }
                 // A caller whose undo group ended without its asking learns it on
                 // its next change, not only at end_undo_group.
                 if (needsUndo) this.handler.AttachUndoGroupNotice(result);
@@ -789,4 +807,4 @@ namespace RhinoMCPPlugin
             }
         }
     }
-}
+}

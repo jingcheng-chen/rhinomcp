@@ -3,7 +3,7 @@ import os
 from mcp.server.mcpserver import Context
 from mcp.types import ToolAnnotations
 from rhinomcp.server import get_rhino_connection, mcp, logger
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 
 def _enabled() -> bool:
@@ -22,6 +22,9 @@ def _enabled() -> bool:
 def execute_rhinocommon_csharp_code(
     ctx: Context,
     code: str,
+    validate_only: bool = False,
+    rollback_on_error: bool = False,
+    parameters: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Execute RhinoCommon C# code directly in Rhino.
@@ -45,8 +48,12 @@ def execute_rhinocommon_csharp_code(
 
     3. Use `output.AppendLine()` to return results to the caller (like print() in Python)
 
+    Prefer structured modeling tools (create_objects, extrude_profile, loft, cut_holes, boolean_*, Grasshopper tools) when one fits; use this script only for one-off analysis or operations without a typed wrapper.
+
     Parameters:
     - code: The C# code to execute
+    - validate_only: Compile and return diagnostics without running the script (default False)
+    - rollback_on_error: When true and the script fails, undo its Rhino undo record automatically and report rolled_back/rollback_status (default False). External file/network/process side effects are not undone.
 
     Example Usage:
     --------------
@@ -91,6 +98,7 @@ def execute_rhinocommon_csharp_code(
     - success: Whether the code executed successfully
     - output: Any output from output.AppendLine() calls
     - message: Error message if failed (includes compilation errors)
+    - on failure: phase, line, error_type, diagnostics, rollback_status="manual_undo"
 
     Document changes the script makes are recorded as one undo step, so a
     single `undo` reverses them, including after a script that fails partway.
@@ -111,7 +119,12 @@ def execute_rhinocommon_csharp_code(
     try:
         logger.info("Executing RhinoCommon C# code")
         rhino = get_rhino_connection()
-        return rhino.send_command("execute_rhinocommon_csharp_code", {"code": code})
+        params = {"code": code, "validate_only": validate_only}
+        if rollback_on_error:
+            params["rollback_on_error"] = True
+        if parameters is not None:
+            params["parameters"] = parameters
+        return rhino.send_command("execute_rhinocommon_csharp_code", params)
 
     except Exception as e:
         logger.error(f"Error executing C# code: {str(e)}")
