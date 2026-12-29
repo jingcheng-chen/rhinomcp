@@ -53,6 +53,7 @@ def capture_viewport(
     lens_length: Optional[float] = None,
     frame_object_ids: Optional[List[str]] = None,
     frame_bbox: Optional[Dict[str, List[float]]] = None,
+    isolate_object_ids: Optional[List[str]] = None,
 ) -> list[Image | TextContent]:
     """
     Capture a Rhino viewport as an image plus metadata saying what it shows.
@@ -82,16 +83,19 @@ def capture_viewport(
       An explicit camera (camera_location, camera_target or lens_length)
       cannot be combined with framing (frame_object_ids, frame_bbox or
       zoom_to_fit=True); the plugin refuses that with invalid_argument.
+    - isolate_object_ids: object ids to draw alone, for a part that others
+      cover. Combines with any camera or framing option.
 
-    Display mode, camera, lens and framing are temporary: the viewport is
-    restored exactly as it was after the capture.
+    Display mode, camera, lens, framing and isolation are temporary: the
+    viewport is restored exactly as it was after the capture.
 
     Returns:
     The image, then a text block with a JSON object: viewport_name,
     display_mode, projection ("perspective" or "parallel"), width, height,
     camera_location, camera_target, camera_up, lens_length,
     scene_bounding_box ({min, max}, null for an empty document),
-    visible_object_count and total_object_count. Read it to confirm the
+    visible_object_count (isolated objects only, when isolating) and
+    total_object_count. Read it to confirm the
     picture shows what you meant to look at.
 
     Example workflow:
@@ -121,6 +125,7 @@ def capture_viewport(
                 lens_length=lens_length,
                 frame_object_ids=frame_object_ids,
                 frame_bbox=frame_bbox,
+                isolate_object_ids=isolate_object_ids,
             )
         )
 

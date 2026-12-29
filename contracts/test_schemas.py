@@ -289,9 +289,11 @@ def test_new_commands():
         ("commands/boolean_intersection.json", {"object_ids": [GUID, GUID], "dry_run": True}),
         ("commands/create_objects.json", {"Box1": {"type": "BOX", "params": {"width": 1, "length": 1, "height": 1}}}),
         ("commands/execute_rhinocommon_csharp_code.json", {"code": "doc.Objects.AddPoint(0,0,0);"}),
+        ("commands/execute_rhinocommon_csharp_code.json", {"code": "x", "validate_only": True, "rollback_on_error": True}),
         ("commands/extrude_curve.json", {"curve_id": GUID, "direction": [0, 0, 10]}),
         ("commands/create_planar_region.json", {"outer_curve_id": GUID, "inner_curve_ids": []}),
         ("commands/loft.json", {"curve_ids": [GUID, GUID]}),
+        ("commands/loft.json", {"curve_ids": [GUID, GUID], "cap_planar_ends": True}),
         ("commands/modify_objects.json", {"objects": [{"id": GUID, "new_name": "X"}]}),
         ("commands/offset_curve.json", {"curve_id": GUID, "distance": 1.5}),
         ("commands/pipe.json", {"curve_id": GUID, "radius": 0.5}),
@@ -323,6 +325,7 @@ def test_new_commands():
         ("commands/gh_get_component_info.json", {"instance_id": GUID}),
         ("commands/gh_get_canvas_state.json", {"include_connections": True, "include_values": False, "max_items": 5}),
         ("commands/gh_capture_preview.json", {"viewport": "perspective", "width": 800, "height": 600, "graph_id": "TestGraph", "padding_factor": 1.2}),
+        ("commands/gh_capture_preview.json", {"targets": ["roof"], "isolate": True}),
         ("commands/gh_run_solution.json", {"expire_all": True}),
         ("commands/gh_expire_solution.json", {"component_ids": [GUID], "recompute": True}),
         ("commands/gh_build_graph.json", {
@@ -1321,6 +1324,7 @@ def test_get_context_schema():
         "current_layer": "Legs",
         "layer_count": 4,
         "object_count": 12,
+        "hidden_object_count": 2,
         "objects_by_type": {"BREP": 8, "CURVE": 4},
         "selection_count": 1,
         "selected_ids": ["12345678-1234-1234-1234-123456789012"],
@@ -1380,6 +1384,7 @@ def test_capture_viewport_schema():
         ({"frame_bbox": {"min": [0, 0, 0], "max": [1, 2, 3]}}, "frame on bbox"),
         ({"format": "jpeg", "width": 400, "height": 300}, "jpeg"),
         ({"format": "png"}, "png"),
+        ({"isolate_object_ids": [ID], "zoom_to_fit": True}, "isolate and fit"),
     ]
     for payload, description in good_commands:
         if list(command.iter_errors(payload)):
@@ -1402,6 +1407,8 @@ def test_capture_viewport_schema():
         ({"lens_length": 0}, "zero lens length"),
         ({"frame_object_ids": []}, "empty frame ids"),
         ({"frame_object_ids": ["not-a-guid"]}, "bad frame id"),
+        ({"isolate_object_ids": []}, "empty isolate ids"),
+        ({"isolate_object_ids": ["not-a-guid"]}, "bad isolate id"),
         ({"frame_bbox": {"min": [0, 0, 0]}}, "bbox missing max"),
         ({"frame_bbox": {"min": [0, 0, 0], "max": [1, 1, 1], "pad": 1}}, "bbox extra key"),
         ({"camera": [0, 0, 0]}, "unknown param"),

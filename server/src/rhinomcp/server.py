@@ -181,6 +181,7 @@ CAPABILITIES_COMMAND = "describe_capabilities"
 # through a list to the same key on each of its entries ("components.size").
 PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
     "sweep1": {"cap_planar_ends": ("0.4.0", False)},
+    "loft": {"cap_planar_ends": ("0.5.5", False)},
     "select_objects": {
         # An older plugin reads these as custom user-string attributes.
         "filters.ids": ("0.5.0", None),
@@ -203,7 +204,17 @@ PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
         "frame_object_ids": ("0.5.0", None),
         "frame_bbox": ("0.5.0", None),
         "format": ("0.5.0", "png"),
+        "isolate_object_ids": ("0.5.5", None),
     },
+    # An older plugin would run a script it was only asked to compile.
+    "execute_rhinocommon_csharp_code": {
+        "validate_only": ("0.5.5", False),
+        "rollback_on_error": ("0.5.5", False),
+    },
+    "gh_capture_preview": {"isolate": ("0.5.5", False)},
+    # Always in the schemas, but plugins before 0.5.5 ignored it.
+    "modify_object": {"visible": ("0.5.5", None)},
+    "modify_objects": {"objects.visible": ("0.5.5", None)},
     # Panel display options. In the two graph commands they sit on the entries
     # of a list, which a dotted name walks into.
     "gh_add_component": {

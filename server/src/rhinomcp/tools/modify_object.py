@@ -36,7 +36,8 @@ def modify_object(
     - rotation: Optional [x, y, z] rotation in radians around the pre-edit
       bounding-box center, not the world origin
     - scale: Optional [x, y, z] scale factors anchored at the pre-edit bounding-box minimum
-    - visible: Optional boolean to set visibility
+    - visible: False hides the object, True shows it. A locked object cannot be
+      hidden. An object on a hidden layer stays out of sight until the layer is shown
 
     Combined transforms apply scale, then Z/Y/X rotations, then translation.
     For world-origin rotation or composed poses, read get_modeling_guidance("transforms").

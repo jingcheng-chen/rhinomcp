@@ -95,6 +95,14 @@
       ],
       "default": "png",
       "description": "Image encoding; jpeg is smaller"
+    },
+    "isolate_object_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/definitions.json#/$defs/guid"
+      },
+      "minItems": 1,
+      "description": "Draw only these objects in this capture. The document does not change"
     }
   },
   "additionalProperties": false

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
 using Microsoft.CodeAnalysis.Scripting;
 using Newtonsoft.Json.Linq;
@@ -33,6 +35,9 @@ public partial class RhinoMCPFunctions
 {
     private static ScriptOptions _scriptOptions;
     private static bool _scriptOptionsInitialized = false;
+    // Names the script in compiler messages and in the stack frames that
+    // ScriptErrorPosition reads.
+    private const string ScriptFileName = "rhinomcp_script.csx";
     private static readonly object _scriptOptionsLock = new object();
 
     /// <summary>
@@ -73,7 +78,11 @@ public partial class RhinoMCPFunctions
                     "Rhino.Geometry",
                     "Rhino.DocObjects",
                     "Rhino.Commands"
-                );
+                )
+                // Line numbers in the stack frames of a script that throws.
+                .WithEmitDebugInformation(true)
+                .WithFileEncoding(Encoding.UTF8)
+                .WithFilePath(ScriptFileName);
 
             _scriptOptionsInitialized = true;
             return _scriptOptions;
@@ -109,7 +118,12 @@ public partial class RhinoMCPFunctions
         };
     }
 
-    [McpCommand("execute_rhinocommon_csharp_code")]
+    /// <summary>
+    /// Compile and run a C# script. validate_only stops after compiling.
+    /// rollback_on_error takes the document changes of a script that throws back
+    /// out; when that cannot be promised, the script is refused before it runs.
+    /// </summary>
+    [McpCommand("execute_rhinocommon_csharp_code", SupportsValidateOnly = true)]
     public JObject ExecuteRhinoCommonCSharp(JObject parameters)
     {
         var doc = RhinoDoc.ActiveDoc;
@@ -120,31 +134,28 @@ public partial class RhinoMCPFunctions
             throw new Exception("Code is required");
         }
 
-        var output = new StringBuilder();
+        var script = CSharpScript.Create(code, GetScriptOptions(), typeof(CSharpScriptGlobals));
+        if (OptionalBool(parameters, "validate_only", false))
+        {
+            var problems = script.Compile();
+            return problems.Any(d => d.Severity == DiagnosticSeverity.Error)
+                ? CompileErrorResult(problems)
+                : new JObject
+                {
+                    ["success"] = true,
+                    ["output"] = "",
+                    ["result"] = "The script compiles. Nothing was run."
+                };
+        }
 
+        bool rollbackOnError = OptionalBool(parameters, "rollback_on_error", false);
+        if (rollbackOnError) RequireOwnUndoRecord(doc);
+
+        var output = new StringBuilder();
         try
         {
-            // Create the globals object that scripts can access
-            var globals = new CSharpScriptGlobals
-            {
-                doc = doc,
-                output = output
-            };
-
-            // Get cached script options
-            var scriptOptions = GetScriptOptions();
-
-            // Execute the script synchronously (we're already on the UI thread)
-            var task = CSharpScript.EvaluateAsync(
-                code,
-                scriptOptions,
-                globals,
-                typeof(CSharpScriptGlobals)
-            );
-
-            // Wait for completion
-            task.Wait();
-
+            // Run synchronously: we're already on the UI thread.
+            script.RunAsync(new CSharpScriptGlobals { doc = doc, output = output }).Wait();
             return new JObject
             {
                 ["success"] = true,
@@ -152,74 +163,88 @@ public partial class RhinoMCPFunctions
                 ["result"] = $"Script successfully executed!"
             };
         }
-        catch (AggregateException ae)
-        {
-            // Unwrap aggregate exceptions to get the real error
-            var innerException = ae.InnerException;
-            var errorMessage = FormatScriptError(innerException ?? ae, code);
-
-            return new JObject
-            {
-                ["success"] = false,
-                ["output"] = output.ToString(),
-                ["message"] = errorMessage
-            };
-        }
         catch (CompilationErrorException ce)
         {
-            // Format compilation errors nicely
-            var errors = new StringBuilder();
-            errors.AppendLine("Compilation failed:");
-            foreach (var diagnostic in ce.Diagnostics)
-            {
-                errors.AppendLine($"  {diagnostic}");
-            }
-
-            return new JObject
-            {
-                ["success"] = false,
-                ["output"] = output.ToString(),
-                ["message"] = errors.ToString()
-            };
+            return CompileErrorResult(ce.Diagnostics);
         }
         catch (Exception e)
         {
-            var errorMessage = FormatScriptError(e, code);
-
-            return new JObject
-            {
-                ["success"] = false,
-                ["output"] = output.ToString(),
-                ["message"] = errorMessage
-            };
+            // Wait() wraps what the script threw in an AggregateException.
+            var error = (e as AggregateException)?.InnerException ?? e;
+            bool? rolledBack = rollbackOnError ? RollBackCurrentCommand(doc) : (bool?)null;
+            return RuntimeErrorResult(error, output.ToString(), rolledBack);
         }
     }
 
-    /// <summary>
-    /// Format a script error with helpful context
-    /// </summary>
-    private string FormatScriptError(Exception e, string code)
+    private static JObject CompileErrorResult(IEnumerable<Diagnostic> diagnostics)
     {
-        var sb = new StringBuilder();
-        sb.AppendLine($"Script execution failed: {e.GetType().Name}");
-        sb.AppendLine($"Message: {e.Message}");
-
-        // Check for compilation errors
-        if (e is CompilationErrorException ce)
+        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        var message = new StringBuilder();
+        message.AppendLine("Compilation failed, so nothing was run:");
+        foreach (var error in errors)
         {
-            sb.AppendLine("Compilation errors:");
-            foreach (var diagnostic in ce.Diagnostics)
+            message.AppendLine($"  {error}");
+        }
+
+        var position = errors.FirstOrDefault(e => e.Location.IsInSource)?.Location.GetLineSpan().StartLinePosition;
+        return new JObject
+        {
+            ["success"] = false,
+            ["phase"] = "compile",
+            ["line"] = position?.Line + 1,
+            ["column"] = position?.Character + 1,
+            ["output"] = "",
+            ["message"] = message.ToString()
+        };
+    }
+
+    private static JObject RuntimeErrorResult(Exception error, string output, bool? rolledBack)
+    {
+        var (line, column) = ScriptErrorPosition(error);
+        var message = new StringBuilder();
+        message.Append("Script failed");
+        if (line != null) message.Append($" at line {line}");
+        message.AppendLine($": {error.GetType().Name}: {error.Message}");
+        for (var cause = error.InnerException; cause != null; cause = cause.InnerException)
+        {
+            message.AppendLine($"Caused by {cause.GetType().Name}: {cause.Message}");
+        }
+        message.Append(rolledBack switch
+        {
+            true => "Its document changes were rolled back.",
+            false => "Its document changes could not be rolled back; the script ended its own undo step or closed the document.",
+            null => "Anything it changed before that is still in the document."
+        });
+
+        var result = new JObject
+        {
+            ["success"] = false,
+            ["phase"] = "runtime",
+            ["line"] = line,
+            ["column"] = column,
+            ["error_type"] = error.GetType().Name,
+            ["output"] = output,
+            ["message"] = message.ToString()
+        };
+        if (rolledBack != null) result["rolled_back"] = rolledBack;
+        return result;
+    }
+
+    /// <summary>
+    /// Where in the script the error was thrown: the innermost frame that is
+    /// script code, so a failing RhinoCommon call points at the line calling it.
+    /// </summary>
+    private static (int? Line, int? Column) ScriptErrorPosition(Exception error)
+    {
+        for (var e = error; e != null; e = e.InnerException)
+        {
+            foreach (var frame in new StackTrace(e, true).GetFrames())
             {
-                sb.AppendLine($"  {diagnostic}");
+                if (frame.GetFileName()?.EndsWith(ScriptFileName, StringComparison.Ordinal) == true
+                    && frame.GetFileLineNumber() > 0)
+                    return (frame.GetFileLineNumber(), frame.GetFileColumnNumber());
             }
         }
-
-        // Add inner exception details if present
-        if (e.InnerException != null)
-        {
-            sb.AppendLine($"Inner exception: {e.InnerException.Message}");
-        }
-
-        return sb.ToString();
+        return (null, null);
     }
 }

@@ -33,12 +33,15 @@ def gh_capture_preview(
     recompute: bool = True,
     open_canvas: bool = True,
     padding_factor: float = 1.15,
+    isolate: bool = False,
 ) -> Image:
     """Capture live Grasshopper preview in a Rhino viewport without baking.
 
     The plugin computes preview bounds from visible IGH_PreviewObject
     ClippingBox values, optionally filtered by graph_id or aliases/GUIDs in
-    targets, zooms the Rhino viewport to those bounds, and returns a PNG image.
+    targets, frames those bounds, and returns a PNG image. isolate=True draws
+    only the framed objects and needs graph_id or targets. The viewport and
+    the preview settings are left as they were.
     """
     params: Dict[str, Any] = {
         "viewport": viewport,
@@ -56,6 +59,8 @@ def gh_capture_preview(
         params["graph_id"] = graph_id
     if targets is not None:
         params["targets"] = targets
+    if isolate:
+        params["isolate"] = True
 
     result = send_grasshopper_command("gh_capture_preview", params)
     image_data = base64.b64decode(result["image_data"])

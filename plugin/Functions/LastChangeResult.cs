@@ -18,7 +18,7 @@ namespace RhinoMCPPlugin.Functions;
 /// A change is every command not marked ReadOnly, the same rule
 /// describe_capabilities reports as read_only=false. A failed change is kept
 /// too, so an older success is never mistaken for the answer to a newer
-/// command. A dry_run changes nothing and is not kept.
+/// command. A dry_run or validate_only call changes nothing and is not kept.
 ///
 /// One result per session, replaced by that session's next change and by
 /// nothing else: no time limit, and it outlives its document. Results are
@@ -52,7 +52,7 @@ public partial class RhinoMCPFunctions
     {
         if (string.IsNullOrEmpty(session) || string.IsNullOrEmpty(commandType) || response == null) return;
         if (!GetDispatchTable().TryGetValue(commandType, out var entry) || entry.ReadOnly) return;
-        if (parameters?["dry_run"]?.Type == JTokenType.Boolean && parameters["dry_run"].ToObject<bool>()) return;
+        if (entry.IsPreview(parameters)) return;
 
         string documentName = RhinoDoc.ActiveDoc?.Name;
         lock (_lastChangesLock)
