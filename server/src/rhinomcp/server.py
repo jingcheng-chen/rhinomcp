@@ -52,6 +52,9 @@ LONG_RUNNING_COMMANDS = frozenset(
         "gh_run_solution",
         "gh_expire_solution",
         "gh_set_parameter_value",
+        "gh_bake",
+        "gh_solve_async",
+        "gh_commit_job",
         # Reads, but queues behind the change it is asked about.
         "get_last_change_result",
         # Writes and reads back the whole document.
@@ -148,6 +151,10 @@ READONLY_RETRY_COMMANDS = {
     "get_commands",
     "describe_capabilities",
     "gh_get_document_info",
+    "gh_assess_solution",
+    "gh_get_solve_status",
+    "gh_list_jobs",
+    "gh_list_recovery_drafts",
     "gh_search_components",
     "gh_batch_search_components",
     "gh_list_component_categories",
@@ -237,6 +244,18 @@ COMMANDS_SINCE: Dict[str, str] = {
     "extrude_profile": "0.5.3",
     "array_linear": "0.5.3",
     "contour_curves": "0.5.3",
+    "gh_save_document": "0.5.5",
+    "gh_bake": "0.5.5",
+    "gh_assess_solution": "0.5.5",
+    "gh_solve_async": "0.5.5",
+    "gh_get_solve_status": "0.5.5",
+    "gh_cancel_solve": "0.5.5",
+    "gh_commit_job": "0.5.5",
+    "gh_list_jobs": "0.5.5",
+    "gh_list_recovery_drafts": "0.5.5",
+    "gh_restore_recovery_draft": "0.5.5",
+    "gh_open_document": "0.5.5",
+    "gh_close_canvas": "0.5.5",
 }
 PLUGIN_UPDATE_ADVICE = (
     "Update rhinomcp in Rhino's Package Manager (Tools > Package Manager > "

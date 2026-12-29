@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gh_list_jobs",
+  "description": "gh_list_jobs",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

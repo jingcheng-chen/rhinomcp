@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gh_bake",
+  "description": "Bake one solved Grasshopper output (single value, list or data tree) into the active Rhino document as one undo step.",
+  "type": "object",
+  "properties": {
+    "instance_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "output_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "output_index": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
+    "layer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "color": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "recompute": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "instance_id",
+    "layer"
+  ],
+  "additionalProperties": false
+}

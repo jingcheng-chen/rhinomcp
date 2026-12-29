@@ -4,6 +4,16 @@ Server and plugin share one version. Update them together: the server sends
 commands the matching plugin understands, and an older plugin silently ignores
 parameters it does not know.
 
+## 0.5.5 — unreleased
+
+- `gh_save_document` and `gh_bake` save `.gh` definitions and bake solved GH
+  outputs to Rhino without C# side doors; automatic recovery drafts and
+  `gh_list_recovery_drafts` / `gh_restore_recovery_draft` / `gh_open_document`
+  / `gh_close_canvas` cover GH document lifecycle.
+- Async GH solve jobs: `gh_assess_solution` preflight, `gh_solve_async`,
+  `gh_get_solve_status`, `gh_cancel_solve`, `gh_list_jobs`, `gh_commit_job`
+  with budget timeout, cooperative cancellation and stale-document checks.
+
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 
 Fixes for calls that failed or hung. The two `all` selectors work again in a

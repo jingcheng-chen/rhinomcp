@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gh_restore_recovery_draft",
+  "description": "gh_restore_recovery_draft",
+  "type": "object",
+  "properties": {
+    "draft_id": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "draft_id"
+  ],
+  "additionalProperties": false
+}

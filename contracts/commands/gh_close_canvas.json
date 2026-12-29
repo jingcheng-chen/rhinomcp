@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gh_close_canvas",
+  "description": "gh_close_canvas",
+  "type": "object",
+  "properties": {
+    "force": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "additionalProperties": false
+}

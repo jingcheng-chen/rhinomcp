@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gh_save_document",
+  "description": "Save the active Grasshopper definition to a staged, read-back verified .gh file without changing the active document path or modified state.",
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Absolute .gh path on the Rhino host."
+    },
+    "overwrite": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "additionalProperties": false
+}

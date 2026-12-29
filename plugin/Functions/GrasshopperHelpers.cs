@@ -138,6 +138,7 @@ public partial class RhinoMCPFunctions
         doc.GetType()
             .GetMethod("SolveAllObjects", new[] { typeof(GH_SolutionMode) })
             ?.Invoke(doc, new object[] { GH_SolutionMode.CommandLine });
+        WriteGrasshopperRecoveryDraft(doc);
     }
 
     private static JObject GrasshopperVisibilityState(GH_Document doc)

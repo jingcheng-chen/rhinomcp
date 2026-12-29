@@ -87,7 +87,19 @@
             "gh_set_parameter_value",
             "gh_get_parameter_value",
             "gh_update_component",
-            "gh_clear_canvas"
+            "gh_clear_canvas",
+            "gh_save_document",
+            "gh_bake",
+            "gh_assess_solution",
+            "gh_solve_async",
+            "gh_get_solve_status",
+            "gh_cancel_solve",
+            "gh_commit_job",
+            "gh_list_jobs",
+            "gh_list_recovery_drafts",
+            "gh_restore_recovery_draft",
+            "gh_open_document",
+            "gh_close_canvas"
           ]
         },
         "params": {
