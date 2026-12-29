@@ -38,3 +38,8 @@ will triage normally.
 ## Prior requests
 
 - #21: "Feature Request: Advanced NURBS Surface Operations Package"
+- PR #131: `cut_holes`, `fillet_edges`, `chamfer_edges` and `measure_geometry`,
+  proposed without recorded failures. Agents already cut a through hole in four
+  calls (`experiments/THROUGH_HOLE_LOOP.md`), and edges are blended through
+  `Brep.CreateFilletEdges` in a script (#24). The `loft` cap from the same PR
+  was merged.

@@ -19,7 +19,7 @@ READ_ONLY_PREFIXES = (
     "gh_capture_",
 )
 # Inspection tools whose names do not start with a read-only verb.
-ALSO_READ_ONLY = {"analyze_objects", "measure_objects", "measure_geometry", "section_profile"}
+ALSO_READ_ONLY = {"analyze_objects", "measure_objects", "section_profile"}
 # Named like a getter, but changes the document's current layer.
 NOT_READ_ONLY = {"get_or_set_current_layer"}
 DESTRUCTIVE = {
@@ -34,9 +34,6 @@ DESTRUCTIVE = {
     "gh_clear_canvas",
     "gh_clear_graph",
     "gh_delete_component",
-    "cut_holes",
-    "fillet_edges",
-    "chamfer_edges",
     # With overwrite it replaces a file on the Rhino host.
     "save_document_copy",
 }

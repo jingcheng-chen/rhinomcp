@@ -5,7 +5,6 @@ using Newtonsoft.Json.Linq;
 using Rhino;
 using Rhino.DocObjects;
 using Rhino.Geometry;
-using rhinomcp.Serializers;
 
 namespace RhinoMCPPlugin.Functions;
 
@@ -33,19 +32,19 @@ public partial class RhinoMCPFunctions
         var curves = new List<Curve>();
         foreach (var idStr in curveIds)
         {
-            if (!Guid.TryParse(idStr, out var curveGuid))
-                throw McpException.InvalidGuid(idStr);
-            var obj = doc.Objects.Find(curveGuid);
+            var obj = doc.Objects.Find(new Guid(idStr));
             if (obj == null)
-                throw McpException.ObjectNotFound(idStr);
+                throw new InvalidOperationException($"Object with ID {idStr} not found");
 
             var curve = obj.Geometry as Curve;
             if (curve == null)
                 throw new InvalidOperationException($"Object {idStr} is not a curve");
+
             if (capPlanarEnds && !curve.IsClosed)
                 throw McpException.InvalidArgumentError(
-                    $"cap_planar_ends requires every section curve to be closed; curve {idStr} is open.",
-                    "Close each section curve, or set cap_planar_ends=false for an open loft surface.");
+                    $"cap_planar_ends needs closed section curves; curve {idStr} is open",
+                    "Close that curve, or loft with cap_planar_ends=false for an open surface.");
+
             curves.Add(curve);
         }
 
@@ -64,42 +63,32 @@ public partial class RhinoMCPFunctions
         if (breps == null || breps.Length == 0)
             throw new InvalidOperationException("Loft operation failed - ensure curves are valid and compatible");
 
-        var prepared = new List<Brep>();
-        foreach (var loftBrep in breps)
+        if (capPlanarEnds)
         {
-            var brep = loftBrep;
-            if (capPlanarEnds)
+            // Close every result before the first one reaches the document. A
+            // loft that is closed on itself is already a solid and has no ends.
+            for (var i = 0; i < breps.Length; i++)
             {
-                brep = loftBrep.CapPlanarHoles(doc.ModelAbsoluteTolerance);
-                if (brep == null || !brep.IsValid || !brep.IsSolid)
+                var solid = breps[i].IsSolid ? breps[i] : breps[i].CapPlanarHoles(doc.ModelAbsoluteTolerance);
+                if (solid == null || !solid.IsValid || !solid.IsSolid)
                     throw McpException.InvalidArgumentError(
-                        "Loft could not cap the section ends into a valid closed solid.",
-                        "Use closed, compatible section curves; try cap_planar_ends=false to inspect the open loft first.");
-                if (brep.SolidOrientation == BrepSolidOrientation.Inward)
-                    brep.Flip();
+                        "Loft planar end capping failed: every result must be a valid solid; no results were added",
+                        "Use planar first and last section curves, or loft with cap_planar_ends=false to inspect the open surface.");
+                if (solid.SolidOrientation == BrepSolidOrientation.Inward)
+                    solid.Flip();
+                breps[i] = solid;
             }
-            prepared.Add(brep);
         }
 
         var resultIds = new JArray();
-        var results = new JArray();
-        foreach (var brep in prepared)
+        foreach (var brep in breps)
         {
             var attr = new ObjectAttributes();
             if (!string.IsNullOrEmpty(name))
                 attr.Name = name;
+
             var id = doc.Objects.AddBrep(brep, attr);
             resultIds.Add(id.ToString());
-            var volume = VolumeMassProperties.Compute(brep);
-            results.Add(new JObject
-            {
-                ["id"] = id.ToString(),
-                ["is_solid"] = brep.IsSolid,
-                ["is_valid"] = brep.IsValid,
-                ["face_count"] = brep.Faces.Count,
-                ["volume"] = volume?.Volume,
-                ["bbox"] = Serializer.SerializeBBox(brep.GetBoundingBox(true))
-            });
         }
 
         doc.Views.Redraw();
@@ -107,12 +96,10 @@ public partial class RhinoMCPFunctions
         return new JObject
         {
             ["result_ids"] = resultIds,
-            ["count"] = prepared.Count,
-            ["results"] = results,
-            ["capped"] = capPlanarEnds,
+            ["count"] = breps.Length,
             ["message"] = capPlanarEnds
-                ? $"Loft created and capped {prepared.Count} solid(s)"
-                : $"Loft created {prepared.Count} surface(s)"
+                ? $"Loft created {breps.Length} solid(s)"
+                : $"Loft created {breps.Length} surface(s)"
         };
     }
 

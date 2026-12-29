@@ -138,7 +138,6 @@ READONLY_RETRY_COMMANDS = {
     "get_object_attributes",
     "analyze_objects",
     "measure_objects",
-    "measure_geometry",
     "section_profile",
     "get_selected_objects_info",
     "get_document_summary",
@@ -178,6 +177,7 @@ CAPABILITIES_COMMAND = "describe_capabilities"
 # through a list to the same key on each of its entries ("components.size").
 PARAMS_SINCE: Dict[str, Dict[str, tuple]] = {
     "sweep1": {"cap_planar_ends": ("0.4.0", False)},
+    "loft": {"cap_planar_ends": ("0.5.5", False)},
     "select_objects": {
         # An older plugin reads these as custom user-string attributes.
         "filters.ids": ("0.5.0", None),
@@ -238,10 +238,6 @@ COMMANDS_SINCE: Dict[str, str] = {
     "extrude_profile": "0.5.3",
     "array_linear": "0.5.3",
     "contour_curves": "0.5.3",
-    "cut_holes": "0.5.5",
-    "fillet_edges": "0.5.5",
-    "chamfer_edges": "0.5.5",
-    "measure_geometry": "0.5.5",
 }
 PLUGIN_UPDATE_ADVICE = (
     "Update rhinomcp in Rhino's Package Manager (Tools > Package Manager > "

@@ -7,18 +7,16 @@
   "properties": {
     "curve_ids": {
       "allOf": [
-        {
-          "$ref": "../common/definitions.json#/$defs/guidArray"
-        },
-        {
-          "minItems": 2
-        }
+        { "$ref": "../common/definitions.json#/$defs/guidArray" },
+        { "minItems": 2 }
       ],
       "description": "Curves to loft through (at least 2)"
     },
-    "closed": {
+    "closed": { "type": "boolean", "default": false },
+    "cap_planar_ends": {
       "type": "boolean",
-      "default": false
+      "default": false,
+      "description": "Cap planar holes at document tolerance. Every section curve must be closed, and all loft results must be valid solids before any are added; otherwise the command fails and adds nothing."
     },
     "loft_type": {
       "type": "integer",
@@ -26,17 +24,8 @@
       "maximum": 4,
       "description": "0=Normal, 1=Loose, 2=Tight, 3=Straight, 4=Developable"
     },
-    "name": {
-      "type": "string"
-    },
-    "cap_planar_ends": {
-      "type": "boolean",
-      "default": false,
-      "description": "Cap the two planar ends into a closed solid. Requires closed section curves; validated before any object is added."
-    }
+    "name": { "type": "string" }
   },
-  "required": [
-    "curve_ids"
-  ],
+  "required": ["curve_ids"],
   "additionalProperties": false
 }

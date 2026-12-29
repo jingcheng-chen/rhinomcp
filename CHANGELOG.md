@@ -6,10 +6,12 @@ parameters it does not know.
 
 ## 0.5.5 — unreleased
 
-- `loft` accepts `cap_planar_ends`; `cut_holes` adds planar through/counterbore
-  holes; `fillet_edges` / `chamfer_edges` finish Brep/Extrusion edges with
-  structured diagnostics; `measure_geometry` adds trim-aware distance, ray,
-  thickness and interference measurements with explicit bounds.
+### Plugin and server
+
+- `loft` takes `cap_planar_ends`, like `sweep1`: closed section curves become
+  a closed solid in one call. If a result cannot be made a valid solid the
+  command fails and adds nothing. A plugin older than 0.5.5 would ignore the
+  parameter, so the server refuses it there with update advice.
 
 ## 0.5.4 — unreleased (prepared 2026-12-24)
 

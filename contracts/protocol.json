@@ -87,11 +87,7 @@
             "gh_set_parameter_value",
             "gh_get_parameter_value",
             "gh_update_component",
-            "gh_clear_canvas",
-            "cut_holes",
-            "measure_geometry",
-            "fillet_edges",
-            "chamfer_edges"
+            "gh_clear_canvas"
           ]
         },
         "params": {

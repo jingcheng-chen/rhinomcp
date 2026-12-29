@@ -41,9 +41,9 @@ def loft(
     - name: Optional name for the resulting surface
     - closed: If True, creates a closed loft (connects last curve back to first)
     - loft_type: Type of loft (0=Normal, 1=Loose, 2=Tight, 3=Straight, 4=Developable)
-    - cap_planar_ends: Cap the two planar ends with CapPlanarHoles to return a
-      closed solid (default False). Requires closed, compatible section curves;
-      every curve is validated before anything is added.
+    - cap_planar_ends: If True, cap the planar ends and return a closed solid.
+      Every section curve must be closed. If a result cannot be made a valid
+      solid the operation fails and adds nothing (default: False).
 
     Returns:
     - Dictionary with result_ids (list of created surface IDs) and message
@@ -72,8 +72,6 @@ def loft(
         return {
             "success": True,
             "result_ids": result.get("result_ids", []),
-            "results": result.get("results", []),
-            "capped": result.get("capped", cap_planar_ends),
             "message": result.get("message", "Loft created successfully"),
         }
     except Exception as e:
