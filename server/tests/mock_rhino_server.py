@@ -435,7 +435,8 @@ class MockRhinoServer:
         response = self._run_command_once(command)
         cmd_type = command.get("type", "")
         session = getattr(self._client, "session", None)
-        is_preview = bool((command.get("params") or {}).get("dry_run"))
+        params = command.get("params") or {}
+        is_preview = bool(params.get("dry_run") or params.get("validate_only"))
         if session and cmd_type in self._MUTATING_COMMANDS and not is_preview:
             self.last_changes.pop(session, None)
             self.last_changes[session] = {
@@ -1848,12 +1849,34 @@ class MockRhinoServer:
         if not code:
             raise Exception("code is required")
         lowered = code.lower()
-        if "throw" in lowered or "syntax error" in lowered:
+        if "syntax error" in lowered:
             return {
                 "success": False,
-                "output": "partial output before error\n",
-                "message": "CompileError: simulated failure",
+                "phase": "compile",
+                "line": 1,
+                "column": 1,
+                "output": "",
+                "message": "Compilation failed, so nothing was run:\n  simulated failure",
             }
+        if params.get("validate_only"):
+            return {
+                "success": True,
+                "output": "",
+                "result": "The script compiles. Nothing was run.",
+            }
+        if "throw" in lowered:
+            result = {
+                "success": False,
+                "phase": "runtime",
+                "line": 1,
+                "column": 1,
+                "error_type": "Exception",
+                "output": "partial output before error\n",
+                "message": "Script failed at line 1: Exception: simulated failure",
+            }
+            if params.get("rollback_on_error"):
+                result["rolled_back"] = True
+            return result
         return {"success": True, "output": "Mock C# ran.\n"}
 
     # Precomputed 1x1 images (a transparent PNG and a white JPEG).

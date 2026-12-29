@@ -17,14 +17,28 @@ public partial class RhinoMCPFunctions
         public readonly bool ReadOnly;
         public readonly bool SupportsDryRun;
         public readonly bool ManagesUndo;
+        public readonly bool SupportsValidateOnly;
 
-        public DispatchEntry(Func<JObject, JObject> handler, bool readOnly, bool supportsDryRun, bool managesUndo)
+        public DispatchEntry(Func<JObject, JObject> handler, bool readOnly, bool supportsDryRun, bool managesUndo,
+            bool supportsValidateOnly)
         {
             Handler = handler;
             ReadOnly = readOnly;
             SupportsDryRun = supportsDryRun;
             ManagesUndo = managesUndo;
+            SupportsValidateOnly = supportsValidateOnly;
         }
+
+        /// <summary>
+        /// Whether these parameters ask a mutating command for an answer that
+        /// changes nothing: a supported dry_run, or a script that is only compiled.
+        /// </summary>
+        public bool IsPreview(JObject parameters) =>
+            (SupportsDryRun && IsTrue(parameters, "dry_run"))
+            || (SupportsValidateOnly && IsTrue(parameters, "validate_only"));
+
+        private static bool IsTrue(JObject parameters, string name) =>
+            parameters?[name]?.Type == JTokenType.Boolean && parameters[name].ToObject<bool>();
     }
 
     private IReadOnlyDictionary<string, DispatchEntry> _dispatchTable;
@@ -54,7 +68,8 @@ public partial class RhinoMCPFunctions
                 throw new InvalidOperationException(
                     $"Duplicate [McpCommand(\"{attr.Name}\")] on {method.Name}.");
             }
-            table[attr.Name] = new DispatchEntry(handler, attr.ReadOnly, attr.SupportsDryRun, attr.ManagesUndo);
+            table[attr.Name] = new DispatchEntry(handler, attr.ReadOnly, attr.SupportsDryRun, attr.ManagesUndo,
+                attr.SupportsValidateOnly);
         }
 
         _dispatchTable = table;
