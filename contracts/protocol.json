@@ -87,8 +87,7 @@
             "gh_set_parameter_value",
             "gh_get_parameter_value",
             "gh_update_component",
-            "gh_clear_canvas",
-            "get_connection_diagnostics"
+            "gh_clear_canvas"
           ]
         },
         "params": {

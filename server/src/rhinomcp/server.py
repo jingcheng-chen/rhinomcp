@@ -142,7 +142,6 @@ READONLY_RETRY_COMMANDS = {
     "get_selected_objects_info",
     "get_document_summary",
     "get_context",
-    "get_connection_diagnostics",
     "get_objects",
     "get_last_change_result",
     "capture_viewport",
